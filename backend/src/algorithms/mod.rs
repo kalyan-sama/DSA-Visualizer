@@ -3,6 +3,7 @@
 
 pub mod binary_search;
 pub mod bst;
+pub mod dijkstra;
 pub mod linear_search;
 pub mod linked_list;
 pub mod merge_sort;
@@ -54,6 +55,7 @@ impl Registry {
         registry.register(linked_list::LinkedList);
         registry.register(linear_search::LinearSearch);
         registry.register(binary_search::BinarySearch);
+        registry.register(dijkstra::Dijkstra);
         registry
     }
 

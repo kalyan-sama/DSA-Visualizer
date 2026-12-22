@@ -1,0 +1,30 @@
+/* Dijkstra graph animations. Scoped to the Dijkstra viewer. */
+.dijkstra-flow .react-flow__node {
+  transition: transform 0.35s ease;
+}
+
+.dijkstra-flow .dijkstra-current {
+  z-index: 10;
+  animation: dijkstra-pulse 1.3s ease-in-out infinite;
+}
+
+@keyframes dijkstra-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.75);
+  }
+  50% {
+    box-shadow: 0 0 0 12px rgba(234, 179, 8, 0);
+  }
+}
+
+/* Dotted line that moves along the edge path. */
+.dijkstra-flow-dash {
+  animation: dijkstra-dash 0.6s linear infinite;
+}
+
+@keyframes dijkstra-dash {
+  to {
+    stroke-dashoffset: -24;
+  }
+}

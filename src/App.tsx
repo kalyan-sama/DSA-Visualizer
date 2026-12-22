@@ -7,6 +7,7 @@ import MergeSortVisualizer from "./components/mergeSortVisualizer";
 import BinarySearchVisualizer from "./components/binarySearchVisualizer";
 import BST from "./components/BST";
 import LinearSearchVisualizer from "./components/LinearSearchVisualizer";
+import Dijkstra from "./components/Dijkstra";
 
 const visualizers = {
   stack: { component: StackVisualizer, name: "Stack Visualizer" },
@@ -16,6 +17,7 @@ const visualizers = {
   linearSearch: { component: LinearSearchVisualizer, name: "Linear Search Visualizer" },
   binarySearch: { component: BinarySearchVisualizer, name: "Binary Search Visualizer" },
   bst: { component: BST, name: "Binary Search Tree Visualizer" },
+  dijkstra: { component: Dijkstra, name: "Dijkstra Visualizer" },
 };
 
 type VisualizerKey = keyof typeof visualizers;
@@ -69,6 +71,7 @@ const App: React.FC = () => {
           <VisualizerButton visualizerKey="linearSearch" className="col-span-1" />
           <VisualizerButton visualizerKey="binarySearch" className="col-span-1" />
           <VisualizerButton visualizerKey="bst" className="col-span-1" />
+          <VisualizerButton visualizerKey="dijkstra" className="col-span-1" />
         </div>
       </div>
     );

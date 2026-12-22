@@ -6,7 +6,7 @@
 
 use serde_json::Value;
 
-use crate::model::{Cell, Edge, Node, NodeStatus, Pointer, Step, StepList};
+use crate::model::{Cell, Edge, EdgeFlow, Node, NodeStatus, Pointer, Step, StepList};
 
 /// Collects the visual state and saves a snapshot after every change.
 pub struct Visualizer {
@@ -60,6 +60,7 @@ impl Visualizer {
             y,
             cells,
             status: NodeStatus::Normal,
+            scale: None,
         });
         id
     }
@@ -75,11 +76,22 @@ impl Visualizer {
     }
 
     pub fn add_edge(&mut self, source: &str, target: &str) {
+        self.push_edge(source, target, None);
+    }
+
+    /// Add an edge with a weight (for weighted graphs).
+    pub fn add_weighted_edge(&mut self, source: &str, target: &str, weight: i64) {
+        self.push_edge(source, target, Some(weight));
+    }
+
+    fn push_edge(&mut self, source: &str, target: &str, weight: Option<i64>) {
         self.edges.push(Edge {
             id: format!("{source}-{target}"),
             source: source.to_string(),
             target: target.to_string(),
             status: NodeStatus::Normal,
+            weight,
+            flow: None,
         });
     }
 
@@ -93,6 +105,40 @@ impl Visualizer {
         let node = self.node_mut(id);
         node.x = x;
         node.y = y;
+    }
+
+    /// Draw a node larger or smaller than the default size (`1.0`).
+    pub fn set_scale(&mut self, id: &str, scale: f32) {
+        self.node_mut(id).scale = Some(scale);
+    }
+
+    /// Return a node to the default size.
+    pub fn clear_scale(&mut self, id: &str) {
+        self.node_mut(id).scale = None;
+    }
+
+    /// Mark the edge between `a` and `b` so its flow moves from `from` to `to`.
+    /// `a` and `b` are node IDs, `from` and `to` are node IDs too.
+    pub fn set_edge_flow(&mut self, a: &str, b: &str, from: &str, to: &str) {
+        let edge = self.edge_mut(a, b);
+        edge.flow = Some(EdgeFlow {
+            from: from.to_string(),
+            to: to.to_string(),
+        });
+    }
+
+    /// Remove the flow marker from the edge between `a` and `b`.
+    pub fn clear_edge_flow(&mut self, a: &str, b: &str) {
+        self.edge_mut(a, b).flow = None;
+    }
+
+    fn edge_mut(&mut self, a: &str, b: &str) -> &mut Edge {
+        self.edges
+            .iter_mut()
+            .find(|edge| {
+                (edge.source == a && edge.target == b) || (edge.source == b && edge.target == a)
+            })
+            .expect("edge must exist")
     }
 
     /// Set the status of the edge from `source` to `target`, if it exists.
@@ -110,12 +156,14 @@ impl Visualizer {
     pub fn reset_statuses(&mut self) {
         for node in self.nodes.iter_mut() {
             node.status = NodeStatus::Normal;
+            node.scale = None;
             for cell in node.cells.iter_mut().flatten() {
                 cell.highlight = false;
             }
         }
         for edge in self.edges.iter_mut() {
             edge.status = NodeStatus::Normal;
+            edge.flow = None;
         }
     }
 

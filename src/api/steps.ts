@@ -15,6 +15,12 @@ export interface ApiNode {
   y: number;
   cells: (Cell | null)[];
   status: NodeStatus;
+  scale?: number;
+}
+
+export interface ApiEdgeFlow {
+  from: string;
+  to: string;
 }
 
 export interface ApiEdge {
@@ -22,6 +28,8 @@ export interface ApiEdge {
   source: string;
   target: string;
   status: NodeStatus;
+  weight?: number;
+  flow?: ApiEdgeFlow;
 }
 
 export interface ApiPointer {

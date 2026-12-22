@@ -35,7 +35,8 @@ backend/
 │   ├── queue.rs
 │   ├── linked_list.rs
 │   ├── linear_search.rs
-│   └── binary_search.rs
+│   ├── binary_search.rs
+│   └── dijkstra.rs
 └── src/
     ├── main.rs                 # entry point: build registry and router, bind port
     ├── lib.rs                  # library crate: exposes modules to tests
@@ -51,7 +52,8 @@ backend/
         ├── queue.rs
         ├── linked_list.rs
         ├── linear_search.rs
-        └── binary_search.rs
+        ├── binary_search.rs
+        └── dijkstra.rs
 ```
 
 ## Layers and patterns
@@ -65,6 +67,8 @@ HTTP request -> routes.rs -> Registry -> Algorithm::run -> Visualizer -> StepLis
 - **Wire model (`model.rs`)** is the JSON contract with the frontend:
   `Step { nodes, edges, pointers?, message }` inside `StepList`. All algorithms share it.
   `pointers` is optional and holds labelled markers on array indexes (for example L, M, H).
+  Optional visual extras on nodes and edges: `Node.scale` (size multiplier) and
+  `Edge.flow` (`{ from, to }` directed marker for dotted traversal lines).
 - **Step builder (`visualizer.rs`)** is the snapshot pattern. An algorithm
   changes nodes and edges, then calls `snapshot(message)`. Each snapshot is
   one frame. `Visualizer` also assigns node IDs and stores positions.
@@ -88,6 +92,7 @@ HTTP request -> routes.rs -> Registry -> Algorithm::run -> Visualizer -> StepLis
 | POST   | `/api/linked-list`    | `{ "items": ["a", "b"], "operation": { "type": "insertAt", "value": "c", "index": 1 } }` | `StepList` JSON |
 | POST   | `/api/linear-search`  | `{ "array": [4, 2, 9], "key": 9 }`                                    | `StepList` JSON |
 | POST   | `/api/binary-search`  | `{ "array": [1, 3, 5, 7, 9], "key": 7 }`                              | `StepList` JSON |
+| POST   | `/api/dijkstra`       | `{ "nodes": ["A", "B"], "edges": [{ "source": "A", "target": "B", "weight": 4 }], "start": "A" }` | `StepList` JSON |
 
 Stack, queue, and linked list details:
 
@@ -117,6 +122,28 @@ BST details:
   its `values` list for the next request.
 - Edge objects also carry a `status`, so the frontend can color traversed
   edges. Algorithms that do not use it send `normal`.
+
+Dijkstra details:
+
+- The graph is undirected and weighted. `nodes` holds unique node names
+  (up to 15), `edges` holds `source`, `target`, and `weight` (0 or more, up to
+  40 edges), and `start` must be in `nodes`.
+- Self loops are rejected with 400. The server places nodes with a small
+  force-directed layout (connected nodes pull together, all nodes push apart),
+  so the picture depends on the graph and is not a fixed circle.
+- Each node shows its name and, when known, its best distance as a second cell.
+  Weighted edges carry `weight` in the step JSON. The final step message lists
+  every distance and the unreachable nodes.
+- Optional visual fields used by this algorithm:
+  - `Node.scale`: size multiplier; the current node uses `1.4`.
+  - `Edge.flow` (`{ from, to }` with node IDs): the checked edge. The frontend
+    draws a moving dotted line from `from` to `to`.
+  - Each step checks the edges of the current node one by one. A node that gets
+    a better distance only updates its distance cell, nothing moves.
+  - After all edges are checked, the node with the smallest distance is picked.
+    That node moves toward the current node, the other unvisited nodes move a
+    bit farther away, and its best edge turns green. So movement and the green
+    edge happen once per pick, not during each comparison.
 
 The server keeps no state. Each request contains the full input.
 

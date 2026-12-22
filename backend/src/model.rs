@@ -64,6 +64,18 @@ pub struct Node {
     pub y: i64,
     pub cells: Vec<Option<Cell>>,
     pub status: NodeStatus,
+    /// Optional size multiplier (1.0 is the default size). Graph algorithms
+    /// use it to make the current node larger.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f32>,
+}
+
+/// Directed marker on an edge. The frontend draws a dotted line that moves
+/// from node `from` to node `to` (both are node IDs).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EdgeFlow {
+    pub from: String,
+    pub to: String,
 }
 
 /// An edge between two nodes, drawn by the frontend.
@@ -74,6 +86,12 @@ pub struct Edge {
     pub target: String,
     /// Visual state of the edge, mapped to a color by the frontend.
     pub status: NodeStatus,
+    /// Optional edge weight for weighted graphs (for example Dijkstra).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight: Option<i64>,
+    /// Optional directed flow marker (for example the edge Dijkstra checks now).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow: Option<EdgeFlow>,
 }
 
 /// A labelled marker on one item of a visual (for example L, M, H in binary
