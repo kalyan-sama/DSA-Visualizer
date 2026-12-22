@@ -1,0 +1,56 @@
+// Shared types and client for the Rust backend step API.
+// The shapes match backend/src/model.rs.
+
+export interface Cell {
+  value: number;
+  highlight: boolean;
+}
+
+export type NodeStatus = "normal" | "sorted" | "active" | "danger";
+
+export interface ApiNode {
+  id: string;
+  x: number;
+  y: number;
+  cells: (Cell | null)[];
+  status: NodeStatus;
+}
+
+export interface ApiEdge {
+  id: string;
+  source: string;
+  target: string;
+  status: NodeStatus;
+}
+
+export interface ApiStep {
+  nodes: ApiNode[];
+  edges: ApiEdge[];
+  message: string;
+}
+
+export interface ApiStepList {
+  algorithm: string;
+  input: unknown;
+  steps: ApiStep[];
+}
+
+/** POST the input to /api/{algorithm} and return the step list. */
+export async function fetchSteps(
+  algorithm: string,
+  input: unknown
+): Promise<ApiStep[]> {
+  const response = await fetch(`/api/${algorithm}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(
+      body?.error ?? `Request failed with status ${response.status}`
+    );
+  }
+  const data: ApiStepList = await response.json();
+  return data.steps;
+}

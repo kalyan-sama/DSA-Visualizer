@@ -57,6 +57,8 @@ pub struct Edge {
     pub id: String,
     pub source: String,
     pub target: String,
+    /// Visual state of the edge, mapped to a color by the frontend.
+    pub status: NodeStatus,
 }
 
 /// One frame of the animation.

@@ -20,20 +20,28 @@ During development the Vite dev server forwards `/api` to this address.
 cargo test
 ```
 
+Tests live in `backend/tests/`, one file per algorithm. They use the library
+crate (`src/lib.rs`), not private helpers.
+
 ## Folder layout
 
 ```
 backend/
 ├── README.md
+├── tests/                      # integration tests, one file per algorithm
+│   ├── merge_sort.rs
+│   └── bst.rs
 └── src/
     ├── main.rs                 # entry point: build registry and router, bind port
+    ├── lib.rs                  # library crate: exposes modules to tests
     ├── routes.rs               # HTTP layer: health check + algorithm dispatch
     ├── error.rs                # ApiError -> { "error": "message" } JSON response
     ├── model.rs                # wire model shared by all algorithms
     ├── visualizer.rs           # shared step builder (snapshot pattern)
     └── algorithms/
         ├── mod.rs              # Algorithm trait, Registry, shared input checks
-        └── merge_sort.rs       # one file per algorithm
+        ├── merge_sort.rs       # one file per algorithm
+        └── bst.rs
 ```
 
 ## Layers and patterns
@@ -59,10 +67,22 @@ HTTP request -> routes.rs -> Registry -> Algorithm::run -> Visualizer -> StepLis
 
 ### API
 
-| Method | Path              | Body                          | Response            |
-| ------ | ----------------- | ----------------------------- | ------------------- |
-| GET    | `/api/health`     | -                             | `ok`                |
-| POST   | `/api/merge-sort` | `{ "array": [5, 2, 9, 1] }`   | `StepList` JSON     |
+| Method | Path              | Body                                                                 | Response        |
+| ------ | ----------------- | -------------------------------------------------------------------- | --------------- |
+| GET    | `/api/health`     | -                                                                    | `ok`            |
+| POST   | `/api/merge-sort` | `{ "array": [5, 2, 9, 1] }`                                          | `StepList` JSON |
+| POST   | `/api/bst`        | `{ "values": [50, 20, 60], "operation": { "type": "insert", "value": 30 } }` | `StepList` JSON |
+
+BST details:
+
+- `values` is the tree in insertion order. Duplicates are ignored, and an
+  empty list is allowed. Limit: `MAX_ARRAY_SIZE` items.
+- `operation` is optional. Use `null` or leave it out to only draw the tree.
+  Types: `insert`, `search`, `delete`, each with a `value`.
+- The server keeps no state. After an insert or delete, the client updates
+  its `values` list for the next request.
+- Edge objects also carry a `status`, so the frontend can color traversed
+  edges. Algorithms that do not use it send `normal`.
 
 The server keeps no state. Each request contains the full input.
 

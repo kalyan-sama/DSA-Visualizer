@@ -1,12 +1,7 @@
-mod algorithms;
-mod error;
-mod model;
-mod routes;
-mod visualizer;
-
 use std::sync::Arc;
 
-use crate::algorithms::Registry;
+use dsa_visualizer_backend::algorithms::Registry;
+use dsa_visualizer_backend::routes;
 
 #[tokio::main]
 async fn main() {

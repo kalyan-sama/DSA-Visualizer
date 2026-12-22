@@ -51,7 +51,6 @@ impl Visualizer {
     }
 
     /// Add a node with one value (for trees, graphs, and other single-value nodes).
-    #[allow(dead_code)] // Used by upcoming algorithms such as BST; part of the shared builder.
     pub fn add_value_node(&mut self, value: i64, x: i64, y: i64) -> String {
         self.add_node(vec![Some(Cell::plain(value))], x, y)
     }
@@ -61,7 +60,44 @@ impl Visualizer {
             id: format!("{source}-{target}"),
             source: source.to_string(),
             target: target.to_string(),
+            status: NodeStatus::Normal,
         });
+    }
+
+    /// Remove every edge. Nodes keep their state.
+    pub fn clear_edges(&mut self) {
+        self.edges.clear();
+    }
+
+    /// Move a node to a new position.
+    pub fn set_position(&mut self, id: &str, x: i64, y: i64) {
+        let node = self.node_mut(id);
+        node.x = x;
+        node.y = y;
+    }
+
+    /// Set the status of the edge from `source` to `target`, if it exists.
+    pub fn set_edge_status(&mut self, source: &str, target: &str, status: NodeStatus) {
+        if let Some(edge) = self
+            .edges
+            .iter_mut()
+            .find(|edge| edge.source == source && edge.target == target)
+        {
+            edge.status = status;
+        }
+    }
+
+    /// Return every node and edge to the default look.
+    pub fn reset_statuses(&mut self) {
+        for node in self.nodes.iter_mut() {
+            node.status = NodeStatus::Normal;
+            for cell in node.cells.iter_mut().flatten() {
+                cell.highlight = false;
+            }
+        }
+        for edge in self.edges.iter_mut() {
+            edge.status = NodeStatus::Normal;
+        }
     }
 
     pub fn remove_node(&mut self, id: &str) {
@@ -98,16 +134,6 @@ impl Visualizer {
         let node = self.node_mut(id);
         for cell in node.cells.iter_mut().flatten() {
             cell.highlight = false;
-        }
-    }
-
-    /// Clear the cell highlight on every node.
-    #[allow(dead_code)] // Part of the shared builder; used by upcoming algorithms.
-    pub fn clear_all_highlights(&mut self) {
-        for node in self.nodes.iter_mut() {
-            for cell in node.cells.iter_mut().flatten() {
-                cell.highlight = false;
-            }
         }
     }
 

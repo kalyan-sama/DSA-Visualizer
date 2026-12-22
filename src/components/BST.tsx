@@ -1,647 +1,207 @@
-import React, { useState, useCallback, useRef, useEffect } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import ReactFlow, {
-  Node,
   Edge,
+  Node,
   Background,
   Controls,
   MarkerType,
+  ReactFlowInstance,
   useNodesState,
   useEdgesState,
 } from "reactflow";
 import "reactflow/dist/style.css";
 import Popup from "./popup";
+import { ApiStep, NodeStatus, fetchSteps } from "../api/steps";
 
-interface TreeNode {
-  value: number;
-  left: TreeNode | null;
-  right: TreeNode | null;
+const MAX_VALUES = 12;
+const STEP_DELAY_MS = 1000;
+
+type BstOperation =
+  | { type: "insert"; value: number }
+  | { type: "search"; value: number }
+  | { type: "delete"; value: number };
+
+interface NodeVisual {
+  border: string;
+  bg: string;
 }
 
-const MAX_ARRAY_SIZE = 12;
-const border_yellow = "#eab308";
-const bg_yellow = "#713f12";
-const border_green = "#0ad655";
-const bg_green = "#166534";
-const border_red = "#fc1302";
-const bg_red = "#901717";
+const NODE_VISUALS: Record<NodeStatus, NodeVisual> = {
+  normal: { border: "white", bg: "rgba(75, 85, 99, 0.6)" },
+  active: { border: "#eab308", bg: "#713f12" },
+  sorted: { border: "#0ad655", bg: "#166534" },
+  danger: { border: "#fc1302", bg: "#901717" },
+};
+
+const EDGE_COLORS: Record<NodeStatus, string> = {
+  normal: "white",
+  active: "#eab308",
+  sorted: "#0ad655",
+  danger: "#fc1302",
+};
+
+function generateRandomValues(): number[] {
+  return Array.from({ length: MAX_VALUES }, () => Math.floor(Math.random() * 100));
+}
 
 const BST: React.FC = () => {
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [inputValue, setInputValue] = useState("");
-  const [steps, setSteps] = useState<Function[]>([]);
-  const [message, setMessage] = useState<string>("");
-  const [inputError, setInputError] = useState<string>("");
+  const [inputError, setInputError] = useState("");
+  const [values, setValues] = useState<number[]>([]);
+  const [steps, setSteps] = useState<ApiStep[]>([]);
+  const [currentStep, setCurrentStep] = useState(0);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
   const [isAutoMode, setIsAutoMode] = useState(false);
-  const rootRef = useRef<TreeNode | null>(null);
-	const [isPopupOpen, setIsPopupOpen] = useState(false);
+  const [isPopupOpen, setIsPopupOpen] = useState(false);
 
-  const createTreeNode = (value: number): TreeNode => {
-    return { value, left: null, right: null };
-  };
+  const reactFlowInstance = useRef<ReactFlowInstance | null>(null);
 
-  const getTreeWidth = (node: TreeNode | null): number => {
-    if (!node) return 0;
-    return getTreeWidth(node.left) + 1 + getTreeWidth(node.right);
-  };
+  // Ask the backend for the steps. The backend does all tree work.
+  // Returns true when the steps loaded.
+  const loadSteps = useCallback(
+    async (inputValues: number[], operation: BstOperation | null) => {
+      setIsLoading(true);
+      setError("");
+      setIsAutoMode(false);
+      try {
+        const newSteps = await fetchSteps("bst", {
+          values: inputValues,
+          operation,
+        });
+        setSteps(newSteps);
+        setCurrentStep(0);
+        return true;
+      } catch (err) {
+        setSteps([]);
+        setCurrentStep(0);
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Could not load steps. Is the backend running on port 8000?"
+        );
+        return false;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    []
+  );
 
-  const insert = (root: TreeNode | null, value: number): TreeNode => {
-    if (root === null) {
-      return createTreeNode(value);
+  const handleNewTree = useCallback(async () => {
+    const newValues = generateRandomValues();
+    setValues(newValues);
+    setInputValue("");
+    setInputError("");
+    await loadSteps(newValues, null);
+  }, [loadSteps]);
+
+  useEffect(() => {
+    void handleNewTree();
+  }, [handleNewTree]);
+
+  // Paint the current step. The UI only draws what the backend sent.
+  useEffect(() => {
+    const step = steps[currentStep];
+    if (!step) {
+      setNodes([]);
+      setEdges([]);
+      return;
     }
 
-    if (value < root.value) {
-      root.left = insert(root.left, value);
-    } else if (value > root.value) {
-      root.right = insert(root.right, value);
-    }
+    const flowNodes: Node[] = step.nodes.map((node) => {
+      const visual = NODE_VISUALS[node.status];
+      const value = node.cells[0]?.value;
+      return {
+        id: node.id,
+        position: { x: node.x, y: node.y },
+        data: { label: value ?? "" },
+        style: {
+          width: 40,
+          height: 40,
+          borderRadius: "50%",
+          border: `2px solid ${visual.border}`,
+          color: "white",
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          fontSize: "14px",
+          backgroundColor: visual.bg,
+        },
+      };
+    });
 
-    return root;
-  };
-
-  const search = (root: TreeNode | null, value: number): TreeNode | null => {
-    if (root === null || root.value === value) return root;
-    if (value < root.value) return search(root.left, value);
-    return search(root.right, value);
-  };
-
-  const generateRandomArray = (size: number): number[] => {
-    return Array.from({ length: size }, () => Math.floor(Math.random() * 100));
-  };
-
-  const createRandomTree = (): TreeNode => {
-    const values = generateRandomArray(MAX_ARRAY_SIZE);
-    // const values = [50, 20, 60, 10, 11, 5, 70, 55, 71];
-    let root: TreeNode | null = null;
-
-    for (const value of values) {
-      root = insert(root, value);
-    }
-
-    return root!;
-  };
-
-  const createFlowNodes = (
-    root: TreeNode | null,
-    x: number,
-    y: number,
-    level: number,
-    parentWidth: number
-  ): Node[] => {
-    if (!root) return [];
-
-    const nodeSize = 40;
-    const verticalSpacing = 120;
-    const leftWidth = getTreeWidth(root.left);
-    const rightWidth = getTreeWidth(root.right);
-    const totalWidth = leftWidth + 1 + rightWidth;
-    const widthUnit = parentWidth / totalWidth;
-
-    const currentNode: Node = {
-      id: root.value.toString(),
-      position: { x, y },
-      data: { label: root.value },
-      style: {
-        width: nodeSize,
-        height: nodeSize,
-        borderRadius: "50%",
-        border: "2px solid white",
-        color: "white",
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        fontSize: "14px",
-        backgroundColor: "rgba(75, 85, 99, 0.6)",
-      },
-    };
-
-    const leftNodes = createFlowNodes(
-      root.left,
-      x - widthUnit * (rightWidth + 0.7) * nodeSize,
-      y + verticalSpacing,
-      level + 1,
-      leftWidth + widthUnit
-    );
-    const rightNodes = createFlowNodes(
-      root.right,
-      x + widthUnit * (leftWidth + 0.7) * nodeSize,
-      y + verticalSpacing,
-      level + 1,
-      rightWidth + widthUnit
-    );
-
-    return [currentNode, ...leftNodes, ...rightNodes];
-  };
-
-  const createFlowEdges = (root: TreeNode | null): Edge[] => {
-    if (!root) return [];
-
-    const edges: Edge[] = [];
-
-    if (root.left) {
-      edges.push({
-        id: `${root.value}-${root.left.value}`,
-        source: root.value.toString(),
-        target: root.left.value.toString(),
-        markerEnd: { type: MarkerType.ArrowClosed },
-        style: { stroke: "white" },
-      });
-      edges.push(...createFlowEdges(root.left));
-    }
-
-    if (root.right) {
-      edges.push({
-        id: `${root.value}-${root.right.value}`,
-        source: root.value.toString(),
-        target: root.right.value.toString(),
-        markerEnd: { type: MarkerType.ArrowClosed },
-        style: { stroke: "white" },
-      });
-      edges.push(...createFlowEdges(root.right));
-    }
-
-    return edges;
-  };
-
-  const initializeTree = useCallback(() => {
-    const root = createRandomTree();
-    rootRef.current = root;
-    const treeWidth = getTreeWidth(root);
-    const flowNodes = createFlowNodes(root, 0, 300, 50, treeWidth);
-    const flowEdges = createFlowEdges(root);
+    const flowEdges: Edge[] = step.edges.map((edge) => ({
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      markerEnd: { type: MarkerType.ArrowClosed, color: EDGE_COLORS[edge.status] },
+      style: { strokeWidth: 2, stroke: EDGE_COLORS[edge.status] },
+      animated: edge.status !== "normal",
+    }));
 
     setNodes(flowNodes);
     setEdges(flowEdges);
-  }, [setNodes, setEdges]);
+  }, [steps, currentStep, setNodes, setEdges]);
 
   useEffect(() => {
-    initializeTree();
-  }, [initializeTree]);
-
-  const updateNodeStyle = (
-    nodeId: string,
-    borderColor: string,
-    bgColor: string
-  ) => {
-    setNodes((nds) =>
-      nds.map((node) => {
-        if (node.id === nodeId) {
-          return {
-            ...node,
-            style: {
-              ...node.style,
-              border: `2px solid ${borderColor}`,
-              backgroundColor: bgColor,
-            },
-          };
-        }
-        return node;
-      })
-    );
-  };
-
-  const updateEdgeStyle = (
-    sourceId: string,
-    targetId: string,
-    color: string
-  ) => {
-    setEdges((eds) =>
-      eds.map((edge) => {
-        if (
-          (edge.source === sourceId && edge.target === targetId) ||
-          (edge.source === targetId && edge.target === sourceId)
-        ) {
-          return {
-            ...edge,
-            style: { ...edge.style, stroke: color },
-            animated: true,
-          };
-        }
-        return edge;
-      })
-    );
-  };
-
-  const resetStyles = () => {
-    setNodes((nds) =>
-      nds.map((node) => ({
-        ...node,
-        style: {
-          ...node.style,
-          border: "2px solid white",
-          backgroundColor: "rgba(75, 85, 99, 0.6)",
-        },
-      }))
-    );
-    setEdges((eds) =>
-      eds.map((edge) => ({
-        ...edge,
-        style: { ...edge.style, stroke: "white" },
-        animated: false,
-      }))
-    );
-  };
-
-  const generateInsertSteps = (
-    root: TreeNode | null,
-    value: number
-  ): Function[] => {
-    const steps: Function[] = [];
-    let current = root;
-    let path: string[] = [];
-
-    const addHighlightStep = (nodeId: string) => {
-      if (path.length > 0) {
-        const parentId = path[path.length - 1];
-        steps.push(() => {
-          updateNodeStyle(nodeId, border_yellow, bg_yellow);
-          updateEdgeStyle(parentId, nodeId, border_yellow);
-          setMessage(`Inserting: Comparing ${value} with ${nodeId}`);
-        });
-      } else {
-        steps.push(() => {
-          updateNodeStyle(nodeId, border_yellow, bg_yellow);
-          setMessage(`Inserting: Starting at the root node ${nodeId}`);
-        });
-      }
-      path.push(nodeId);
-    };
-
-    while (current) {
-      const currentId = current.value.toString();
-      addHighlightStep(currentId);
-
-      if (value < current.value) {
-        if (current.left) {
-          current = current.left;
-        } else {
-          steps.push(() => {
-            const newNode = createTreeNode(value);
-            current!.left = newNode;
-            const treeWidth = getTreeWidth(rootRef.current);
-            const newFlowNodes = createFlowNodes(
-              rootRef.current,
-              300,
-              50,
-              0,
-              treeWidth
-            );
-            const newFlowEdges = createFlowEdges(rootRef.current);
-            setNodes(newFlowNodes);
-            setEdges(newFlowEdges);
-            updateNodeStyle(value.toString(), border_green, bg_green);
-            updateEdgeStyle(currentId, value.toString(), bg_green);
-            setMessage(`Inserting ${value} as left child of ${currentId}`);
-          });
-          break;
-        }
-      } else if (value > current.value) {
-        if (current.right) {
-          current = current.right;
-        } else {
-          steps.push(() => {
-            const newNode = createTreeNode(value);
-            current!.right = newNode;
-            const treeWidth = getTreeWidth(rootRef.current);
-            const newFlowNodes = createFlowNodes(
-              rootRef.current,
-              300,
-              50,
-              0,
-              treeWidth
-            );
-            const newFlowEdges = createFlowEdges(rootRef.current);
-            setNodes(newFlowNodes);
-            setEdges(newFlowEdges);
-            updateNodeStyle(value.toString(), border_green, bg_green);
-            updateEdgeStyle(currentId, value.toString(), bg_green);
-            setMessage(`Inserting ${value} as right child of ${currentId}`);
-          });
-          break;
-        }
-      } else {
-        steps.push(() => {
-          setMessage(`Input Value ${value} already exists in the tree`);
-        });
-        break;
-      }
+    if (reactFlowInstance.current) {
+      reactFlowInstance.current.fitView();
     }
+  }, [nodes, edges]);
 
-    steps.push(() => {
-      resetStyles();
-      setMessage("Insertion complete");
-    });
-    return steps;
-  };
-
-  const generateSearchSteps = (
-    root: TreeNode | null,
-    value: number
-  ): Function[] => {
-    const steps: Function[] = [];
-    let current = root;
-    let path: string[] = [];
-
-    const addHighlightStep = (nodeId: string) => {
-      if (path.length > 0) {
-        const parentId = path[path.length - 1];
-        steps.push(() => {
-          updateNodeStyle(nodeId, border_yellow, bg_yellow);
-          updateEdgeStyle(parentId, nodeId, border_yellow);
-          setMessage(`Searching: Comparing ${value} with ${nodeId}`);
-        });
-      } else {
-        steps.push(() => {
-          updateNodeStyle(nodeId, border_yellow, bg_yellow);
-          setMessage(`Searching: Starting search at the root node ${nodeId}`);
-        });
-      }
-      path.push(nodeId);
-    };
-
-    while (current) {
-      const currentId = current.value.toString();
-      addHighlightStep(currentId);
-
-      if (value === current.value) {
-        steps.push(() => {
-          updateNodeStyle(currentId, border_green, bg_green);
-          setMessage(`Value ${value} found in the tree`);
-        });
-        break;
-      } else if (value < current.value) {
-        if (current.left) {
-          current = current.left;
-        } else {
-          steps.push(() => {
-            setMessage(`Value ${value} not found in the tree`);
-          });
-          break;
-        }
-      } else {
-        if (current.right) {
-          current = current.right;
-        } else {
-          steps.push(() => {
-            setMessage(`Value ${value} not found in the tree`);
-          });
-          break;
-        }
-      }
-    }
-
-    steps.push(() => {
-      resetStyles();
-      setMessage("Search complete");
-    });
-    return steps;
-  };
-
-  const generateDeleteSteps = (
-    root: TreeNode | null,
-    value: number
-  ): Function[] => {
-    const steps: Function[] = [];
-    let current = root;
-    let parent: TreeNode | null = null;
-    let path: string[] = [];
-
-    // Step 1: Search for the node to delete
-    while (current && current.value !== value) {
-      const currentId = current.value.toString();
-      const parentId = parent ? parent.value.toString() : null;
-
-      steps.push(() => {
-        updateNodeStyle(currentId, border_yellow, bg_yellow);
-        if (parentId) {
-          updateEdgeStyle(parentId, currentId, border_yellow);
-        }
-        setMessage(
-          `Deleting: Searching for ${value}: Comparing with ${currentId}`
-        );
-      });
-
-      parent = current;
-      path.push(currentId);
-
-      if (value < current.value) {
-        current = current.left;
-      } else {
-        current = current.right;
-      }
-    }
-
-    if (!current) {
-      steps.push(() => {
-        setMessage(`Value ${value} not found in the tree`);
-      });
-      steps.push(resetStyles);
-      return steps;
-    }
-
-    const currentId = current.value.toString();
-    const parentId = parent ? parent.value.toString() : null;
-
-    // Step 2: Node found, highlight it
-    steps.push(() => {
-      updateNodeStyle(currentId, border_red, bg_red);
-      if (parentId) {
-        updateEdgeStyle(parentId, currentId, border_red);
-      }
-      setMessage(`Found node to delete: ${currentId}`);
-    });
-
-    // Step 3: Handle deletion based on node type (leaf, one child, or two children)
-    if (!current.left && !current.right) {
-      // Leaf node
-      steps.push(() => {
-        setMessage(`Deleting leaf node ${currentId}`);
-        if (parentId) {
-          updateEdgeStyle(parentId, currentId, "transparent");
-        }
-      });
-    } else if (!current.left || !current.right) {
-      // Node with one child
-      const childId = (current.left || current.right)!.value.toString();
-      steps.push(() => {
-        updateNodeStyle(childId, border_green, bg_green);
-        if (parentId) {
-          updateEdgeStyle(parentId, childId, border_green);
-        }
-        setMessage(`Replacing ${currentId} with its child ${childId}`);
-      });
-    } else {
-      // Node with two children
-      let successor = current.right;
-      let successorParent = current;
-      while (successor.left) {
-        successorParent = successor;
-        successor = successor.left;
-      }
-      const successorId = successor.value.toString();
-
-      steps.push(() => {
-        updateNodeStyle(successorId, border_green, bg_green);
-        updateEdgeStyle(
-          successorParent.value.toString(),
-          successorId,
-          border_green
-        );
-        setMessage(`Found inorder successor: ${successorId}`);
-      });
-
-      steps.push(() => {
-        updateNodeStyle(currentId, border_green, bg_green);
-        updateEdgeStyle(parentId!, currentId, border_green);
-        setMessage(
-          `Replacing ${currentId} with inorder successor ${successorId}`
-        );
-      });
-    }
-
-    // Step 4: Update the tree structure
-    steps.push(() => {
-      rootRef.current = deleteNode(rootRef.current, value);
-      const newNodes = createFlowNodes(
-        rootRef.current,
-        300,
-        50,
-        0,
-        getTreeWidth(rootRef.current)
-      );
-      const newEdges = createFlowEdges(rootRef.current);
-      setNodes(newNodes);
-      setEdges(newEdges);
-      setMessage(`Node ${value} deleted from the tree`);
-    });
-
-    steps.push(resetStyles);
-    return steps;
-  };
-
-  const deleteNode = (
-    root: TreeNode | null,
-    value: number
-  ): TreeNode | null => {
-    if (root === null) return root;
-
-    if (value < root.value) {
-      root.left = deleteNode(root.left, value);
-    } else if (value > root.value) {
-      root.right = deleteNode(root.right, value);
-    } else {
-      if (root.left === null) {
-        return root.right;
-      } else if (root.right === null) {
-        return root.left;
-      }
-
-      let replacementParent = root;
-      let replacement = root.right;
-      while (replacement.left !== null) {
-        replacementParent = replacement;
-        replacement = replacement.left;
-      }
-
-      if (replacementParent !== root) {
-        replacementParent.left = replacement.right;
-        replacement.right = root.right;
-      }
-      replacement.left = root.left;
-
-      return replacement;
-    }
-
-    return root;
-  };
-
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value;
-    setInputValue(value === "" ? "" : value);
-    setInputError("");
-  };
-
-  const handleInsert = () => {
-    const value = parseInt(inputValue);
-    if (isNaN(value)) {
-      setInputError("Please enter a valid number");
+  useEffect(() => {
+    if (!isAutoMode) return;
+    if (currentStep >= steps.length - 1) {
+      setIsAutoMode(false);
       return;
     }
-    const newSteps = generateInsertSteps(rootRef.current, value);
-    setSteps(newSteps);
-    setMessage(
-      `Inserting ${value} into the current tree (click on Next/Auto to continue)`
-    );
-    resetAutoMode();
-    setInputValue("");
+    const timer = setTimeout(() => setCurrentStep((s) => s + 1), STEP_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [isAutoMode, currentStep, steps.length]);
+
+  const onNext = () => {
+    setCurrentStep((step) => Math.min(step + 1, steps.length - 1));
   };
 
-  const handleSearch = () => {
-    const value = parseInt(inputValue);
-    if (isNaN(value)) {
-      setInputError("Please enter a valid number");
-      return;
-    }
-    const newSteps = generateSearchSteps(rootRef.current, value);
-    setSteps(newSteps);
-    setMessage(
-      `Searching for ${value} in the current tree (click on Next/Auto to continue)`
-    );
-    resetAutoMode();
-    setInputValue("");
-  };
-
-  const handleDelete = () => {
-    const value = parseInt(inputValue);
-    if (isNaN(value)) {
-      setInputError("Please enter a valid number");
-      return;
-    }
-    const newSteps = generateDeleteSteps(rootRef.current, value);
-    setSteps(newSteps);
-    setMessage("Starting deletion process (click on Next/Auto to continue)");
-    resetAutoMode();
-    setInputValue("");
-  };
-
-  const handleNext = () => {
-    if (steps.length > 0) {
-      const nextStep = steps.shift()!;
-      nextStep();
-      setSteps([...steps]);
-    } else {
-      setMessage("Operation complete");
-    }
-  };
-
-  const handleAuto = () => {
+  const onAuto = () => {
     setIsAutoMode((prev) => !prev);
   };
 
-  const resetAutoMode = () => {
-    setIsAutoMode(false);
+  const onInit = useCallback((rfi: ReactFlowInstance) => {
+    reactFlowInstance.current = rfi;
+  }, []);
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setInputValue(e.target.value === "" ? "" : e.target.value);
+    setInputError("");
   };
 
-  const handleNewTree = () => {
-    initializeTree();
-    setMessage("New tree created");
-  };
-
-  useEffect(() => {
-    let intervalId: NodeJS.Timeout;
-    if (isAutoMode && steps.length > 0) {
-      intervalId = setInterval(() => {
-        handleNext();
-      }, 1000);
-    } else if (isAutoMode && steps.length === 0) {
-      resetAutoMode();
+  const applyOperation = async (operation: BstOperation) => {
+    setInputError("");
+    const value = parseInt(inputValue);
+    if (isNaN(value)) {
+      setInputError("Please enter a valid number");
+      return;
     }
-    return () => {
-      if (intervalId) {
-        clearInterval(intervalId);
-      }
-    };
-  }, [isAutoMode, steps]);
+    const typedOperation = { ...operation, value };
+    setInputValue("");
+    const loaded = await loadSteps(values, typedOperation);
+    if (!loaded) return;
+
+    // Keep the client's value list in sync for the next request.
+    if (operation.type === "insert" && !values.includes(value)) {
+      setValues([...values, value]);
+    } else if (operation.type === "delete") {
+      setValues(values.filter((v) => v !== value));
+    }
+  };
+
+  const message =
+    steps[currentStep]?.message ??
+    (isLoading ? "Computing steps on the server..." : "");
 
   return (
     <div className="flex h-screen w-full">
@@ -651,9 +211,9 @@ const BST: React.FC = () => {
         </h2>
         <div className="flex flex-col">
           <button
-            onClick={handleNewTree}
+            onClick={() => void handleNewTree()}
             className="bg-purple-800 text-white font-semibold p-2 rounded hover:bg-purple-900 mb-3 mt-3"
-            disabled={isAutoMode}
+            disabled={isAutoMode || isLoading}
           >
             Generate New Tree
           </button>
@@ -672,56 +232,92 @@ const BST: React.FC = () => {
             )}
             <div className="flex mt-3">
               <button
-                onClick={handleInsert}
+                onClick={() => void applyOperation({ type: "insert", value: 0 })}
                 className="flex-1 bg-blue-500 font-semibold text-white py-2 rounded mr-2"
-                disabled={isAutoMode}
+                disabled={isAutoMode || isLoading}
               >
                 Insert
               </button>
               <button
-                onClick={handleSearch}
+                onClick={() => void applyOperation({ type: "search", value: 0 })}
                 className="flex-1 bg-purple-500 font-semibold text-white py-2 rounded mr-2"
-                disabled={isAutoMode}
+                disabled={isAutoMode || isLoading}
               >
                 Search
               </button>
               <button
-                onClick={handleDelete}
+                onClick={() => void applyOperation({ type: "delete", value: 0 })}
                 className="flex-1 bg-red-500 font-semibold text-white py-2 rounded"
-                disabled={isAutoMode}
+                disabled={isAutoMode || isLoading}
               >
                 Delete
               </button>
             </div>
           </div>
-          <div className="flex">
+          <div className="flex gap-2">
             <button
-              onClick={handleNext}
-              className="flex-1 bg-green-500 font-semibold text-white p-2 rounded mr-2"
-              disabled={isAutoMode || steps.length === 0}
+              onClick={() => setCurrentStep((s) => Math.max(s - 1, 0))}
+              className="flex-1 bg-blue-600 font-semibold text-white p-2 rounded"
+              disabled={isAutoMode || isLoading || currentStep === 0}
+            >
+              Previous
+            </button>
+            <button
+              onClick={onNext}
+              className="flex-1 bg-green-500 font-semibold text-white p-2 rounded"
+              disabled={
+                isAutoMode ||
+                isLoading ||
+                steps.length === 0 ||
+                currentStep === steps.length - 1
+              }
             >
               Next
             </button>
             <button
-              onClick={handleAuto}
+              onClick={onAuto}
               className={`flex-1 text-white font-semibold p-2 rounded ${
                 isAutoMode ? "bg-red-600" : "bg-yellow-600"
               }`}
+              disabled={steps.length <= 1 || isLoading}
             >
               {isAutoMode ? "Pause" : "Auto"}
             </button>
           </div>
           <button
-						onClick={() => setIsPopupOpen(true)}
-						className="flex-1 max-w-md mt-3 py-2 bg-blue-600 text-white font-semibold rounded mb-4"
-					>
-						Open Explanation & Code
-					</button>
-					{isPopupOpen && <Popup codeFileName={"utils/BST/BST.py"} explanationFileName={"utils/BST/BST.html"} onClose={() => setIsPopupOpen(false)} />}
+            onClick={() => setIsPopupOpen(true)}
+            className="flex-1 max-w-md mt-3 py-2 bg-blue-600 text-white font-semibold rounded mb-4"
+          >
+            Open Explanation & Code
+          </button>
+          {isPopupOpen && (
+            <Popup
+              codeFileName={"utils/BST/BST.py"}
+              explanationFileName={"utils/BST/BST.html"}
+              onClose={() => setIsPopupOpen(false)}
+            />
+          )}
 
           <div className="mt-4">
             <p className="text-xl underline font-bold">Operation Steps:</p>
-            <p>{message}</p>
+            {error && (
+              <p className="text-red-400 mt-2">
+                {error}
+                <br />
+                Start the backend with <code>cargo run</code> in the{" "}
+                <code>backend</code> folder.
+              </p>
+            )}
+            {!error && (
+              <p>
+                {steps.length > 0 && (
+                  <>
+                    Step {currentStep + 1} of {steps.length}:{" "}
+                  </>
+                )}
+                {message}
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -731,6 +327,7 @@ const BST: React.FC = () => {
           edges={edges}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
+          onInit={onInit}
           defaultEdgeOptions={{
             style: { strokeWidth: 2 },
             markerEnd: { type: MarkerType.ArrowClosed },
