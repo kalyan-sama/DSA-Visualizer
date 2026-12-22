@@ -50,12 +50,16 @@ export interface ApiStepList {
   steps: ApiStep[];
 }
 
+// Base URL of the backend. Empty in development (the Vite proxy forwards /api).
+// Set VITE_API_URL at build time for production, for example the Worker URL.
+export const apiBaseUrl = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
+
 /** POST the input to /api/{algorithm} and return the step list. */
 export async function fetchSteps(
   algorithm: string,
   input: unknown
 ): Promise<ApiStep[]> {
-  const response = await fetch(`/api/${algorithm}`, {
+  const response = await fetch(`${apiBaseUrl}/api/${algorithm}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),

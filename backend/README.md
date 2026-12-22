@@ -23,11 +23,61 @@ cargo test
 Tests live in `backend/tests/`, one file per algorithm. They use the library
 crate (`src/lib.rs`), not private helpers.
 
+## Deploy to Cloudflare Workers
+
+The backend runs on Cloudflare Workers as WebAssembly (Wasm). The Worker uses
+the same Axum router as the local server. Only the entry point differs:
+`src/worker.rs` is compiled for `wasm32` and `src/main.rs` is used for the
+local server.
+
+One-time setup:
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install worker-build
+npx wrangler login
+```
+
+Deploy from the `backend/` folder:
+
+```bash
+cd backend
+npx wrangler deploy
+```
+
+Wrangler runs the build command in `wrangler.toml`
+(`worker-build --release`) and uploads the Worker. The command prints the
+Worker URL, for example
+`https://dsa-visualizer-backend.<your-subdomain>.workers.dev`.
+
+Check it:
+
+```bash
+curl https://dsa-visualizer-backend.<your-subdomain>.workers.dev/api/health
+```
+
+The response is `ok`. Then set `VITE_API_URL` in the frontend to this URL (see
+`../frontend/README.md`).
+
+Test the Worker runtime locally:
+
+```bash
+npx wrangler dev
+```
+
+Notes:
+
+- The Worker allows all origins (CORS) so the Pages frontend can call it.
+- Server state is not used. Each request has the full input, so the Worker
+  needs no database or storage.
+
 ## Folder layout
 
 ```
 backend/
 ├── README.md
+├── Cargo.toml
+├── wrangler.toml               # Cloudflare Workers config and build command
 ├── tests/                      # integration tests, one file per algorithm
 │   ├── merge_sort.rs
 │   ├── bst.rs
@@ -38,7 +88,8 @@ backend/
 │   ├── binary_search.rs
 │   └── dijkstra.rs
 └── src/
-    ├── main.rs                 # entry point: build registry and router, bind port
+    ├── main.rs                 # local server entry point: bind port
+    ├── worker.rs               # Cloudflare Workers entry point (wasm32 only)
     ├── lib.rs                  # library crate: exposes modules to tests
     ├── routes.rs               # HTTP layer: health check + algorithm dispatch
     ├── error.rs                # ApiError -> { "error": "message" } JSON response

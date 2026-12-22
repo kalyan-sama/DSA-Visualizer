@@ -12,6 +12,7 @@ import ReactFlow, {
 } from "reactflow";
 import "reactflow/dist/style.css";
 import Popup from "./popup";
+import { apiBaseUrl } from "../api/steps";
 
 const MAX_ARRAY_SIZE = 10;
 const STEP_DELAY_MS = 1000;
@@ -110,7 +111,7 @@ function MergeSortVisualizer() {
     setError("");
     setIsAutoMode(false);
     try {
-      const response = await fetch("/api/merge-sort", {
+      const response = await fetch(`${apiBaseUrl}/api/merge-sort`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ array: input }),

@@ -1,8 +1,12 @@
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 
+#[cfg(not(target_arch = "wasm32"))]
 use dsa_visualizer_backend::algorithms::Registry;
+#[cfg(not(target_arch = "wasm32"))]
 use dsa_visualizer_backend::routes;
 
+#[cfg(not(target_arch = "wasm32"))]
 #[tokio::main]
 async fn main() {
     let registry = Arc::new(Registry::with_builtins());
@@ -23,3 +27,8 @@ async fn main() {
         .await
         .expect("server stopped with an error");
 }
+
+// The wasm build uses `worker.rs` as its entry point. Keep a dummy main so
+// the binary target still compiles on wasm32.
+#[cfg(target_arch = "wasm32")]
+fn main() {}

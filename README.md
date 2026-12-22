@@ -1,30 +1,65 @@
-# React + TypeScript + Vite
+# DSA Visualizer
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Interactive visualizer for data structures and algorithms. It shows each
+algorithm one step at a time, with a short message that explains the step.
 
-Currently, two official plugins are available:
+Visualizers:
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- Stack
+- Queue
+- Linked List
+- Merge Sort
+- Linear Search
+- Binary Search
+- Binary Search Tree
+- Dijkstra (weighted graph)
 
-## Expanding the ESLint configuration
+## How it works
 
-If you are developing a production application, we recommend updating the configuration to enable type aware lint rules:
+The project has two parts:
 
-- Configure the top-level `parserOptions` property like this:
+- **Frontend** (`frontend/`): React + TypeScript + Vite. It sends the input to
+  the backend and paints the steps it gets back.
+- **Backend** (`backend/`): Rust + Axum. It validates the input, runs the
+  algorithm, chooses node positions and builds the step list. The server keeps
+  no state; each request contains the full input.
 
-```js
-export default {
-  // other rules...
-  parserOptions: {
-    ecmaVersion: 'latest',
-    sourceType: 'module',
-    project: ['./tsconfig.json', './tsconfig.node.json'],
-    tsconfigRootDir: __dirname,
-  },
-}
+```
+HTTP request -> routes -> Registry -> Algorithm::run -> Visualizer -> StepList JSON
 ```
 
-- Replace `plugin:@typescript-eslint/recommended` to `plugin:@typescript-eslint/recommended-type-checked` or `plugin:@typescript-eslint/strict-type-checked`
-- Optionally add `plugin:@typescript-eslint/stylistic-type-checked`
-- Install [eslint-plugin-react](https://github.com/jsx-eslint/eslint-plugin-react) and add `plugin:react/recommended` & `plugin:react/jsx-runtime` to the `extends` list
+The frontend is deployed on Cloudflare Pages. The backend runs on Cloudflare
+Workers as WebAssembly (Wasm). It can also run locally as a normal Rust server.
+
+## Project layout
+
+```
+.
+├── README.md
+├── frontend/          # React app (see frontend/README.md)
+└── backend/           # Rust service (see backend/README.md)
+```
+
+## Run locally
+
+Backend:
+
+```bash
+cd backend
+cargo run
+```
+
+Frontend:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://127.0.0.1:5173`.
+
+## Deploy
+
+- Frontend (Cloudflare Pages): see `frontend/README.md`.
+- Backend (Cloudflare Workers): see `backend/README.md`.
