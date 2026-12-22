@@ -3,6 +3,7 @@
 
 export interface Cell {
   value: number;
+  label?: string;
   highlight: boolean;
 }
 
@@ -23,9 +24,15 @@ export interface ApiEdge {
   status: NodeStatus;
 }
 
+export interface ApiPointer {
+  label: string;
+  index: number;
+}
+
 export interface ApiStep {
   nodes: ApiNode[];
   edges: ApiEdge[];
+  pointers?: ApiPointer[];
   message: string;
 }
 

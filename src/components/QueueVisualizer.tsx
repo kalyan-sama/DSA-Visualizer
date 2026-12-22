@@ -1,16 +1,31 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Popup from "./popup";
-// import '../utils/queue'
+import { ApiStep, NodeStatus, fetchSteps } from "../api/steps";
 
-const MAX_QUEUE_ITEMS = 20;
+type QueueOperation =
+  | { type: "enqueue"; value: string }
+  | { type: "dequeue" }
+  | { type: "clear" };
+
+const STATUS_CLASSES: Record<NodeStatus, string> = {
+  normal: "border-white",
+  active: "border-yellow-400 bg-yellow-900",
+  sorted: "border-green-500 bg-green-900",
+  danger: "border-red-500 bg-red-900",
+};
+
+function nodeText(node: ApiStep["nodes"][number]): string {
+  const cell = node.cells[0];
+  if (!cell) return "";
+  return cell.label ?? String(cell.value);
+}
 
 const QueueVisualizer: React.FC = () => {
-  const [queue, setQueue] = useState<string[]>([]);
+  const [steps, setSteps] = useState<ApiStep[]>([]);
   const [inputValue, setInputValue] = useState<string>("");
   const [error, setError] = useState<string>("");
   const [inputError, setInputError] = useState<string>("");
-	const [isPopupOpen, setIsPopupOpen] = useState(false);
-  
+  const [isPopupOpen, setIsPopupOpen] = useState(false);
 
   useEffect(() => {
     if (error) {
@@ -26,32 +41,66 @@ const QueueVisualizer: React.FC = () => {
     }
   }, [inputError]);
 
-  const enqueue = (element: string) => {
+  const step = steps[steps.length - 1];
+  // The backend draws the queue from front to rear (x increases).
+  const queue = step
+    ? [...step.nodes]
+        .sort((a, b) => a.x - b.x)
+        .map(nodeText)
+    : [];
+
+  const loadSteps = useCallback(
+    async (currentItems: string[], operation: QueueOperation | null) => {
+      setError("");
+      try {
+        const newSteps = await fetchSteps("queue", {
+          items: currentItems,
+          operation,
+        });
+        setSteps(newSteps);
+        return true;
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Could not load steps. Is the backend running on port 8000?"
+        );
+        return false;
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    void loadSteps([], null);
+  }, [loadSteps]);
+
+  const enqueue = async (element: string) => {
     if (!element) {
       setInputError("Enter element to enqueue");
       return;
     }
-    if (queue.length >= MAX_QUEUE_ITEMS) {
-      setError(`Queue is full (max ${MAX_QUEUE_ITEMS} items)`);
-      return;
+    const ok = await loadSteps(queue, { type: "enqueue", value: element });
+    if (ok) {
+      setInputValue("");
+      setInputError("");
     }
-    setQueue([element, ...queue]);
-    setInputValue("");
-    setInputError("");
   };
 
-  const dequeue = () => {
-    if (queue.length > 0) {
-      setQueue(queue.slice(0, -1));
-    } else {
+  const dequeue = async () => {
+    if (queue.length === 0) {
       setError("Queue is empty!!");
+      return;
     }
+    await loadSteps(queue, { type: "dequeue" });
+  };
+
+  const clearQueue = async () => {
+    await loadSteps(queue, { type: "clear" });
   };
 
   const front = () => queue[0] || "Queue is empty";
-  const rear = () => queue[queue.length-1] || "Queue is empty";
-
-  const clearQueue = () => setQueue([]);
+  const rear = () => queue[queue.length - 1] || "Queue is empty";
 
   return (
     <div className="w-full p-8 mx-auto bg-gray-800 rounded-lg shadow-lg">
@@ -68,7 +117,7 @@ const QueueVisualizer: React.FC = () => {
           maxLength={5}
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && enqueue(inputValue)}
+          onKeyDown={(e) => e.key === "Enter" && void enqueue(inputValue)}
         />
         {inputError && (
           <p className="text-red-500 text-sm mb-2">{inputError}</p>
@@ -77,19 +126,19 @@ const QueueVisualizer: React.FC = () => {
           <div className="flex flex-row space-x-2 mb-2">
             <button
               className="flex-1 bg-purple-600 text-white font-semibold p-2 rounded hover:bg-purple-700"
-              onClick={() => enqueue(inputValue)}
+              onClick={() => void enqueue(inputValue)}
             >
               Enqueue
             </button>
             <button
               className="flex-1 bg-red-600 text-white font-semibold p-2 rounded hover:bg-red-700"
-              onClick={dequeue}
+              onClick={() => void dequeue()}
             >
               Dequeue
             </button>
             <button
               className="flex-1 bg-yellow-600 text-white font-semibold p-2 rounded hover:bg-yellow-700"
-              onClick={clearQueue}
+              onClick={() => void clearQueue()}
             >
               Clear Queue
             </button>
@@ -100,7 +149,13 @@ const QueueVisualizer: React.FC = () => {
           >
             Open Explanation & Code
           </button>
-          {isPopupOpen && <Popup codeFileName={"utils/queue/queue.py"} explanationFileName={"utils/queue/queue.html"} onClose={() => setIsPopupOpen(false)} />}
+          {isPopupOpen && (
+            <Popup
+              codeFileName={"utils/queue/queue.py"}
+              explanationFileName={"utils/queue/queue.html"}
+              onClose={() => setIsPopupOpen(false)}
+            />
+          )}
         </div>
 
         {error && (
@@ -112,32 +167,50 @@ const QueueVisualizer: React.FC = () => {
           </div>
         )}
       </div>
-      
 
       <div className="bg-gray-700 p-4 rounded-lg">
         <p className="mb-4 text-lg font-semibold text-white">
-          Front Element: <span className="text-yellow-400 mr-6">{front()}</span> 
+          Front Element: <span className="text-yellow-400 mr-6">{front()}</span>
           Rear Element: <span className="text-yellow-400 mr-6">{rear()}</span>
-          Queue Length: <span className="text-yellow-400 mr-6">{queue.length || 'Queue is empty'}</span>
+          Queue Length:{" "}
+          <span className="text-yellow-400 mr-6">
+            {queue.length || "Queue is empty"}
+          </span>
         </p>
         <div className="flex justify-between items-center mb-2"></div>
 
         <div className="flex flex-row items-center">
-          {queue.length != 0 && <div className="mr-1 text-green-400">Enqueue ➔</div>}
-          {queue.map((item, index) => (
-            <React.Fragment key={index}>
-              <div
-                key={`${item}-${index}`}
-                className=" border-2 text-center border-white rounded border-2 p-3 text-white  mr-1"
-              >
-                {item}
-              </div>
-              {index === queue.length - 1 && (
-                <div className="ml-1 text-red-400">➔ Dequeue</div>
-              )}
-            </React.Fragment>
-          ))}
+          {queue.length != 0 && (
+            <div className="mr-1 text-green-400">Enqueue ➔</div>
+          )}
+          {step &&
+            [...step.nodes]
+              .sort((a, b) => a.x - b.x)
+              .map((node, i, nodes) => (
+                <div key={node.id} className="flex flex-col items-center mr-1">
+                  <div
+                    className={`border-2 text-center rounded p-3 text-white ${
+                      STATUS_CLASSES[node.status]
+                    }`}
+                  >
+                    {nodeText(node)}
+                  </div>
+                  <div className="h-4 mt-1 text-xs font-bold text-cyan-400 whitespace-nowrap">
+                    {i === 0 && nodes.length === 1
+                      ? "Front / Rear"
+                      : i === 0
+                      ? "Front"
+                      : i === nodes.length - 1
+                      ? "Rear"
+                      : ""}
+                  </div>
+                </div>
+              ))}
+          {queue.length != 0 && (
+            <div className="ml-1 text-red-400">➔ Dequeue</div>
+          )}
         </div>
+        {step && <p className="mt-3 text-sm text-gray-300">{step.message}</p>}
       </div>
     </div>
   );

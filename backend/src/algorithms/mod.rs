@@ -1,8 +1,13 @@
 //! Algorithm layer: one module per algorithm, a trait for the HTTP layer,
 //! and a registry so a new algorithm needs only one registration line.
 
+pub mod binary_search;
 pub mod bst;
+pub mod linear_search;
+pub mod linked_list;
 pub mod merge_sort;
+pub mod queue;
+pub mod stack;
 
 use std::collections::HashMap;
 
@@ -44,6 +49,11 @@ impl Registry {
         let mut registry = Registry::new();
         registry.register(merge_sort::MergeSort);
         registry.register(bst::Bst);
+        registry.register(stack::Stack);
+        registry.register(queue::Queue);
+        registry.register(linked_list::LinkedList);
+        registry.register(linear_search::LinearSearch);
+        registry.register(binary_search::BinarySearch);
         registry
     }
 

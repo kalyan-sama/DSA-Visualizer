@@ -6,12 +6,13 @@
 
 use serde_json::Value;
 
-use crate::model::{Cell, Edge, Node, NodeStatus, Step, StepList};
+use crate::model::{Cell, Edge, Node, NodeStatus, Pointer, Step, StepList};
 
 /// Collects the visual state and saves a snapshot after every change.
 pub struct Visualizer {
     nodes: Vec<Node>,
     edges: Vec<Edge>,
+    pointers: Vec<Pointer>,
     steps: Vec<Step>,
     next_id: usize,
 }
@@ -21,6 +22,7 @@ impl Visualizer {
         Visualizer {
             nodes: Vec::new(),
             edges: Vec::new(),
+            pointers: Vec::new(),
             steps: Vec::new(),
             next_id: 1,
         }
@@ -31,8 +33,20 @@ impl Visualizer {
         self.steps.push(Step {
             nodes: self.nodes.clone(),
             edges: self.edges.clone(),
+            pointers: self.pointers.clone(),
             message: message.into(),
         });
+    }
+
+    /// Replace the labelled markers of the next frames.
+    pub fn set_pointers(&mut self, pointers: Vec<(&str, usize)>) {
+        self.pointers = pointers
+            .into_iter()
+            .map(|(label, index)| Pointer {
+                label: label.to_string(),
+                index,
+            })
+            .collect();
     }
 
     /// Add a node with several cells (for example one array).
@@ -53,6 +67,11 @@ impl Visualizer {
     /// Add a node with one value (for trees, graphs, and other single-value nodes).
     pub fn add_value_node(&mut self, value: i64, x: i64, y: i64) -> String {
         self.add_node(vec![Some(Cell::plain(value))], x, y)
+    }
+
+    /// Add a node that shows one text value (for stacks, queues, linked lists).
+    pub fn add_text_node(&mut self, label: impl Into<String>, x: i64, y: i64) -> String {
+        self.add_node(vec![Some(Cell::text(label))], x, y)
     }
 
     pub fn add_edge(&mut self, source: &str, target: &str) {

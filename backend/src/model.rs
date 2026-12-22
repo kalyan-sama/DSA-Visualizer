@@ -7,10 +7,15 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// One cell in an array node. `None` in a node's `cells` means "empty slot".
+/// One cell in a node. `None` in a node's `cells` means "empty slot".
+///
+/// `label` is optional text (for stacks, queues, linked lists). When it is
+/// present the frontend shows the label instead of the number.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Cell {
     pub value: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     pub highlight: bool,
 }
 
@@ -18,6 +23,16 @@ impl Cell {
     pub fn plain(value: i64) -> Self {
         Cell {
             value,
+            label: None,
+            highlight: false,
+        }
+    }
+
+    /// Text cell for items that are strings, for example a stack item.
+    pub fn text(label: impl Into<String>) -> Self {
+        Cell {
+            value: 0,
+            label: Some(label.into()),
             highlight: false,
         }
     }
@@ -61,11 +76,21 @@ pub struct Edge {
     pub status: NodeStatus,
 }
 
+/// A labelled marker on one item of a visual (for example L, M, H in binary
+/// search). `index` is the position in the input array.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pointer {
+    pub label: String,
+    pub index: usize,
+}
+
 /// One frame of the animation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Step {
     pub nodes: Vec<Node>,
     pub edges: Vec<Edge>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pointers: Vec<Pointer>,
     pub message: String,
 }
 

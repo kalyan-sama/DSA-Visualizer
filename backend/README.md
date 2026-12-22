@@ -30,7 +30,12 @@ backend/
 ├── README.md
 ├── tests/                      # integration tests, one file per algorithm
 │   ├── merge_sort.rs
-│   └── bst.rs
+│   ├── bst.rs
+│   ├── stack.rs
+│   ├── queue.rs
+│   ├── linked_list.rs
+│   ├── linear_search.rs
+│   └── binary_search.rs
 └── src/
     ├── main.rs                 # entry point: build registry and router, bind port
     ├── lib.rs                  # library crate: exposes modules to tests
@@ -41,7 +46,12 @@ backend/
     └── algorithms/
         ├── mod.rs              # Algorithm trait, Registry, shared input checks
         ├── merge_sort.rs       # one file per algorithm
-        └── bst.rs
+        ├── bst.rs
+        ├── stack.rs
+        ├── queue.rs
+        ├── linked_list.rs
+        ├── linear_search.rs
+        └── binary_search.rs
 ```
 
 ## Layers and patterns
@@ -53,7 +63,8 @@ HTTP request -> routes.rs -> Registry -> Algorithm::run -> Visualizer -> StepLis
 ```
 
 - **Wire model (`model.rs`)** is the JSON contract with the frontend:
-  `Step { nodes, edges, message }` inside `StepList`. All algorithms share it.
+  `Step { nodes, edges, pointers?, message }` inside `StepList`. All algorithms share it.
+  `pointers` is optional and holds labelled markers on array indexes (for example L, M, H).
 - **Step builder (`visualizer.rs`)** is the snapshot pattern. An algorithm
   changes nodes and edges, then calls `snapshot(message)`. Each snapshot is
   one frame. `Visualizer` also assigns node IDs and stores positions.
@@ -67,11 +78,34 @@ HTTP request -> routes.rs -> Registry -> Algorithm::run -> Visualizer -> StepLis
 
 ### API
 
-| Method | Path              | Body                                                                 | Response        |
-| ------ | ----------------- | -------------------------------------------------------------------- | --------------- |
-| GET    | `/api/health`     | -                                                                    | `ok`            |
-| POST   | `/api/merge-sort` | `{ "array": [5, 2, 9, 1] }`                                          | `StepList` JSON |
-| POST   | `/api/bst`        | `{ "values": [50, 20, 60], "operation": { "type": "insert", "value": 30 } }` | `StepList` JSON |
+| Method | Path                  | Body                                                                 | Response        |
+| ------ | --------------------- | -------------------------------------------------------------------- | --------------- |
+| GET    | `/api/health`         | -                                                                    | `ok`            |
+| POST   | `/api/merge-sort`     | `{ "array": [5, 2, 9, 1] }`                                          | `StepList` JSON |
+| POST   | `/api/bst`            | `{ "values": [50, 20, 60], "operation": { "type": "insert", "value": 30 } }` | `StepList` JSON |
+| POST   | `/api/stack`          | `{ "items": ["a"], "operation": { "type": "push", "value": "b" } }` | `StepList` JSON |
+| POST   | `/api/queue`          | `{ "items": ["a"], "operation": { "type": "enqueue", "value": "b" } }` | `StepList` JSON |
+| POST   | `/api/linked-list`    | `{ "items": ["a", "b"], "operation": { "type": "insertAt", "value": "c", "index": 1 } }` | `StepList` JSON |
+| POST   | `/api/linear-search`  | `{ "array": [4, 2, 9], "key": 9 }`                                    | `StepList` JSON |
+| POST   | `/api/binary-search`  | `{ "array": [1, 3, 5, 7, 9], "key": 7 }`                              | `StepList` JSON |
+
+Stack, queue, and linked list details:
+
+- `items` is the full structure in order: stack bottom to top, queue front to rear,
+  linked list head to tail. `operation` is optional; omit it or send `null` to
+  only draw the structure.
+- Operations: stack `push` / `pop` / `clear`; queue `enqueue` / `dequeue` /
+  `clear`; linked list `insertHead` / `insertTail` / `insertAt` / `deleteHead` /
+  `deleteTail` / `deleteAt` (index ops take `index`).
+- Limits: stack and queue 20 items, linked list 15 items. Invalid operations
+  return 400 with a message.
+- The client sends the new `items` list on the next request. Text items use
+  `Cell.label`; numeric cells omit `label`.
+
+Search details:
+
+- `array` must not be empty and at most `MAX_ARRAY_SIZE` items. `key` is a number.
+- Binary search returns 400 if the array is not sorted.
 
 BST details:
 
