@@ -8,6 +8,7 @@ pub mod linear_search;
 pub mod linked_list;
 pub mod merge_sort;
 pub mod queue;
+pub mod quick_sort;
 pub mod stack;
 
 use std::collections::HashMap;
@@ -49,6 +50,7 @@ impl Registry {
     pub fn with_builtins() -> Self {
         let mut registry = Registry::new();
         registry.register(merge_sort::MergeSort);
+        registry.register(quick_sort::QuickSort);
         registry.register(bst::Bst);
         registry.register(stack::Stack);
         registry.register(queue::Queue);

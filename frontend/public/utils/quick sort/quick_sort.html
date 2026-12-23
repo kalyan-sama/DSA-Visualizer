@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quick Sort Algorithm</title>
+</head>
+<body class="bg-gray-900 font-sans text-white">
+    <div class="container mx-auto px-4 py-8">
+        <h1 class="text-3xl font-bold text-center mb-8">Quick Sort Algorithm</h1>
+
+        <div class="bg-gray-800 shadow-md rounded-lg p-6 mb-6">
+            <h2 class="text-xl font-semibold mb-4">Basic Definition</h2>
+            <p>Quick sort is a divide-and-conquer sorting algorithm. It picks one value as a pivot, moves every smaller value to the left of the pivot, then sorts the two sides in the same way.</p>
+        </div>
+
+        <div class="bg-gray-800 shadow-md rounded-lg p-6 mb-6">
+            <h2 class="text-xl font-semibold mb-4">How It Works</h2>
+            <p class="mb-4">This visualizer uses the last value of a range as the pivot (Lomuto partition):</p>
+            <ol class="list-decimal list-inside space-y-2">
+                <li>Pick the pivot: Choose the last value of the current range as the pivot.</li>
+                <li>Compare with j: Move the j marker from left to right. Compare each value with the pivot.</li>
+                <li>Swap when smaller: When a value is smaller than the pivot, swap it with the value at i and move i forward. The left part of the range now holds only values smaller than the pivot.</li>
+                <li>Place the pivot: Swap the pivot with the value at i. The pivot is now in its final place. All values on its left are smaller, and all values on its right are not smaller.</li>
+                <li>Sort each side: Repeat the same steps for the left side and the right side until every range has zero or one value.</li>
+            </ol>
+        </div>
+
+        <div class="bg-gray-800 shadow-md rounded-lg p-6 mb-6">
+            <h2 class="text-xl font-semibold mb-4">Pointer Meanings</h2>
+            <ul class="list-disc list-inside space-y-2">
+                <li><b>Pivot</b>: the value used for comparisons in the current range.</li>
+                <li><b>i</b>: the start of the group of values smaller than the pivot.</li>
+                <li><b>j</b>: the value being compared with the pivot now.</li>
+            </ul>
+        </div>
+
+        <div class="bg-gray-800 shadow-md rounded-lg p-6 mb-6">
+            <h2 class="text-xl font-semibold mb-4">Time and Space Complexity</h2>
+            <ul class="list-disc list-inside">
+                <li>Time Complexity: O(n log n) on average, O(n&sup2;) in the worst case</li>
+                <li>Space Complexity: O(log n) average for the recursion stack</li>
+            </ul>
+        </div>
+
+        <div class="bg-gray-800 shadow-md rounded-lg p-6 mb-6">
+            <h2 class="text-xl font-semibold mb-4">Advantages</h2>
+            <ul class="list-disc list-inside">
+                <li>Fast in practice for large arrays</li>
+                <li>Works in place, so it needs little extra memory</li>
+                <li>Good cache use because it scans the array in order</li>
+            </ul>
+        </div>
+
+        <div class="bg-gray-800 shadow-md rounded-lg p-6">
+            <h2 class="text-xl font-semibold mb-4">Applications</h2>
+            <ul class="list-disc list-inside">
+                <li>General-purpose sorting in standard libraries</li>
+                <li>Order statistics and selection problems</li>
+                <li>Sorting data that fits in memory</li>
+            </ul>
+        </div>
+    </div>
+</body>
+</html>

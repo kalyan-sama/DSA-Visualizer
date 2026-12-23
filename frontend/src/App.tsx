@@ -4,6 +4,7 @@ import QueueVisualizer from "./components/QueueVisualizer";
 import StackVisualizer from "./components/stackVisualizer";
 import LinkedListVisualizer from "./components/LinkedListVisualizer";
 import MergeSortVisualizer from "./components/mergeSortVisualizer";
+import QuickSortVisualizer from "./components/quickSortVisualizer";
 import BinarySearchVisualizer from "./components/binarySearchVisualizer";
 import BST from "./components/BST";
 import LinearSearchVisualizer from "./components/LinearSearchVisualizer";
@@ -55,6 +56,15 @@ const VISUALIZERS = {
     meta: "O(n log n) · divide and conquer",
     component: MergeSortVisualizer,
   },
+  quickSort: {
+    name: "Quick Sort",
+    short: "Pivot, partition, repeat",
+    category: "Algorithms",
+    description:
+      "Pick a pivot, move smaller values to its left, and sort each side one step at a time.",
+    meta: "O(n log n) average · in-place",
+    component: QuickSortVisualizer,
+  },
   linearSearch: {
     name: "Linear Search",
     short: "Scan from left to right",
@@ -105,7 +115,7 @@ const GROUPS: { label: string; description: string; items: VisualizerKey[] }[] =
     {
       label: "Algorithms",
       description: "Sorting, searching and graph algorithms in motion.",
-      items: ["mergeSort", "linearSearch", "binarySearch", "bst", "dijkstra"],
+      items: ["mergeSort", "quickSort", "linearSearch", "binarySearch", "bst", "dijkstra"],
     },
   ];
 

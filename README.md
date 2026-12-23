@@ -9,6 +9,7 @@ Visualizers:
 - Queue
 - Linked List
 - Merge Sort
+- Quick Sort
 - Linear Search
 - Binary Search
 - Binary Search Tree

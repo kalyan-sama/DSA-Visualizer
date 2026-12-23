@@ -80,6 +80,7 @@ backend/
 ├── wrangler.toml               # Cloudflare Workers config and build command
 ├── tests/                      # integration tests, one file per algorithm
 │   ├── merge_sort.rs
+│   ├── quick_sort.rs
 │   ├── bst.rs
 │   ├── stack.rs
 │   ├── queue.rs
@@ -98,6 +99,7 @@ backend/
     └── algorithms/
         ├── mod.rs              # Algorithm trait, Registry, shared input checks
         ├── merge_sort.rs       # one file per algorithm
+        ├── quick_sort.rs
         ├── bst.rs
         ├── stack.rs
         ├── queue.rs
@@ -137,6 +139,7 @@ HTTP request -> routes.rs -> Registry -> Algorithm::run -> Visualizer -> StepLis
 | ------ | --------------------- | -------------------------------------------------------------------- | --------------- |
 | GET    | `/api/health`         | -                                                                    | `ok`            |
 | POST   | `/api/merge-sort`     | `{ "array": [5, 2, 9, 1] }`                                          | `StepList` JSON |
+| POST   | `/api/quick-sort`     | `{ "array": [5, 2, 9, 1] }`                                          | `StepList` JSON |
 | POST   | `/api/bst`            | `{ "values": [50, 20, 60], "operation": { "type": "insert", "value": 30 } }` | `StepList` JSON |
 | POST   | `/api/stack`          | `{ "items": ["a"], "operation": { "type": "push", "value": "b" } }` | `StepList` JSON |
 | POST   | `/api/queue`          | `{ "items": ["a"], "operation": { "type": "enqueue", "value": "b" } }` | `StepList` JSON |
