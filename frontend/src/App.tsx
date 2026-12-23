@@ -5,6 +5,7 @@ import StackVisualizer from "./components/stackVisualizer";
 import LinkedListVisualizer from "./components/LinkedListVisualizer";
 import MergeSortVisualizer from "./components/mergeSortVisualizer";
 import QuickSortVisualizer from "./components/quickSortVisualizer";
+import InsertionSortVisualizer from "./components/insertionSortVisualizer";
 import BinarySearchVisualizer from "./components/binarySearchVisualizer";
 import BST from "./components/BST";
 import LinearSearchVisualizer from "./components/LinearSearchVisualizer";
@@ -65,6 +66,15 @@ const VISUALIZERS = {
     meta: "O(n log n) average · in-place",
     component: QuickSortVisualizer,
   },
+  insertionSort: {
+    name: "Insertion Sort",
+    short: "Lift, shift, and insert",
+    category: "Algorithms",
+    description:
+      "Build a sorted section on the left by lifting each value, shifting larger ones right, and inserting it in place.",
+    meta: "O(n²) worst · O(n) best · stable",
+    component: InsertionSortVisualizer,
+  },
   linearSearch: {
     name: "Linear Search",
     short: "Scan from left to right",
@@ -115,7 +125,7 @@ const GROUPS: { label: string; description: string; items: VisualizerKey[] }[] =
     {
       label: "Algorithms",
       description: "Sorting, searching and graph algorithms in motion.",
-      items: ["mergeSort", "quickSort", "linearSearch", "binarySearch", "bst", "dijkstra"],
+      items: ["mergeSort", "quickSort", "insertionSort", "linearSearch", "binarySearch", "bst", "dijkstra"],
     },
   ];
 

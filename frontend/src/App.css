@@ -1792,6 +1792,199 @@ select {
   background: rgba(0, 217, 146, 0.16);
 }
 
+/* ── Insertion sort view ──────────────────────────────────────────────── */
+
+.is-stage-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+}
+.is-board {
+  position: relative;
+  width: 100%;
+  max-width: 900px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.is-key-lane {
+  position: relative;
+  width: 100%;
+  height: 82px;
+  pointer-events: none;
+}
+.is-key-mover {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: transform 0.36s cubic-bezier(0.22, 0.8, 0.28, 1);
+  z-index: 6;
+}
+.is-key-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  padding: 6px 10px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--amber);
+  background: rgba(245, 196, 81, 0.14);
+  color: #ffdf9a;
+  box-shadow: 0 0 22px rgba(245, 196, 81, 0.22), 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+.is-key-card.is-key-lift {
+  animation: is-lift 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+@keyframes is-lift {
+  0% {
+    transform: translateY(42px) scale(0.88);
+    opacity: 0.4;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+.is-key-label {
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(255, 223, 154, 0.85);
+  line-height: 1;
+  margin-bottom: 3px;
+}
+.is-key-value {
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.is-key-guide {
+  width: 0;
+  height: 150px;
+  border-left: 1.5px dashed rgba(245, 196, 81, 0.38);
+  margin-top: 2px;
+}
+.is-array-view {
+  padding-top: 6px;
+}
+.is-item {
+  position: relative;
+  max-width: 64px;
+  gap: 5px;
+}
+.is-item.is-boundary-end::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 26px;
+  right: -4.5px;
+  width: 0;
+  border-right: 1px dashed rgba(0, 217, 146, 0.48);
+  pointer-events: none;
+}
+.is-bar-area {
+  width: 100%;
+  height: 168px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.is-bar {
+  width: 100%;
+  max-width: 52px;
+  border-radius: var(--radius-sm);
+  font-size: clamp(11px, 1.3vw, 14px);
+  transition: height 0.3s cubic-bezier(0.22, 0.8, 0.28, 1),
+    border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease,
+    box-shadow 0.2s ease, opacity 0.25s ease;
+}
+.is-bar.is-shift {
+  position: relative;
+  animation: is-shift-right 0.42s cubic-bezier(0.22, 0.8, 0.28, 1) both;
+}
+@keyframes is-shift-right {
+  0% {
+    transform: translateX(calc(-1 * var(--is-pitch, 72px)));
+    z-index: 4;
+  }
+  100% {
+    transform: translateX(0);
+    z-index: 4;
+  }
+}
+.is-bar.is-drop {
+  position: relative;
+  animation: is-drop-in 0.46s cubic-bezier(0.22, 0.9, 0.32, 1.12) both;
+}
+@keyframes is-drop-in {
+  0% {
+    transform: translateY(-48px) scale(0.95);
+    box-shadow: 0 0 0 0 rgba(0, 217, 146, 0.65);
+    opacity: 0.7;
+    z-index: 5;
+  }
+  70% {
+    transform: translateY(3px) scale(1.03);
+    box-shadow: 0 0 0 8px rgba(0, 217, 146, 0);
+    opacity: 1;
+    z-index: 5;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    box-shadow: 0 0 18px rgba(0, 217, 146, 0.16);
+    z-index: 5;
+  }
+}
+.is-hole-box {
+  width: 100%;
+  max-width: 52px;
+  height: 46px;
+  border-radius: var(--radius-sm);
+  border: 1.5px dashed rgba(245, 196, 81, 0.5);
+  background: rgba(245, 196, 81, 0.05);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(255, 223, 154, 0.65);
+}
+.is-zone-bar {
+  width: 100%;
+  max-width: 52px;
+  height: 3px;
+  border-radius: 2px;
+  transition: background-color 0.28s ease, box-shadow 0.28s ease;
+}
+.is-zone-bar.sorted {
+  background: var(--primary);
+  box-shadow: 0 0 8px rgba(0, 217, 146, 0.45);
+}
+.is-zone-bar.unsorted {
+  background: rgba(255, 255, 255, 0.08);
+}
+.is-pointers {
+  height: auto;
+  min-height: 18px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.dot-hole {
+  background: rgba(245, 196, 81, 0.08);
+  border: 1px dashed rgba(245, 196, 81, 0.7);
+}
+
 /* ── Binary search tree ───────────────────────────────────────────────── */
 
 .bst-flow .react-flow__node {

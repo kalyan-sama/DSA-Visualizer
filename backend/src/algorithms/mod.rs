@@ -4,6 +4,7 @@
 pub mod binary_search;
 pub mod bst;
 pub mod dijkstra;
+pub mod insertion_sort;
 pub mod linear_search;
 pub mod linked_list;
 pub mod merge_sort;
@@ -51,6 +52,7 @@ impl Registry {
         let mut registry = Registry::new();
         registry.register(merge_sort::MergeSort);
         registry.register(quick_sort::QuickSort);
+        registry.register(insertion_sort::InsertionSort);
         registry.register(bst::Bst);
         registry.register(stack::Stack);
         registry.register(queue::Queue);

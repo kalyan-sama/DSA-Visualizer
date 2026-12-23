@@ -10,6 +10,7 @@ Visualizers:
 - Linked List
 - Merge Sort
 - Quick Sort
+- Insertion Sort
 - Linear Search
 - Binary Search
 - Binary Search Tree

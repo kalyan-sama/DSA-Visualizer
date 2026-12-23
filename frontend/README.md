@@ -25,6 +25,7 @@ frontend/
         ├── LinkedListVisualizer.tsx
         ├── mergeSortVisualizer.tsx
         ├── quickSortVisualizer.tsx
+        ├── insertionSortVisualizer.tsx
         ├── LinearSearchVisualizer.tsx
         ├── binarySearchVisualizer.tsx
         ├── BST.tsx

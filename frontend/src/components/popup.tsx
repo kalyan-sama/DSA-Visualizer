@@ -19,6 +19,7 @@ const Popup: React.FC<PopupProps> = ({
   const [activeTab, setActiveTab] = useState<"Explanation" | "Code">("Explanation");
   const [data, setData] = useState<string>("");
   const [explanationHtml, setExplanationHtml] = useState<string>("");
+  const [loadError, setLoadError] = useState<string>("");
   const [copied, setCopied] = useState(false);
 
   const codeStyle = {
@@ -34,10 +35,14 @@ const Popup: React.FC<PopupProps> = ({
     let cancelled = false;
     const fetchData = async () => {
       try {
+        setLoadError("");
         const [codeResponse, explanationResponse] = await Promise.all([
-          fetch("/" + codeFileName),
-          fetch("/" + explanationFileName),
+          fetch(encodeURI("/" + codeFileName)),
+          fetch(encodeURI("/" + explanationFileName)),
         ]);
+        if (!codeResponse.ok || !explanationResponse.ok) {
+          throw new Error("Could not load reference content. Make sure the dev server is running.");
+        }
         const [sourceCode, explanationText] = await Promise.all([
           codeResponse.text(),
           explanationResponse.text(),
@@ -48,6 +53,13 @@ const Popup: React.FC<PopupProps> = ({
         }
       } catch (error) {
         console.error("Error fetching the text file:", error);
+        if (!cancelled) {
+          setLoadError(
+            error instanceof Error
+              ? error.message
+              : "Could not load reference content."
+          );
+        }
       }
     };
     void fetchData();
@@ -114,13 +126,18 @@ const Popup: React.FC<PopupProps> = ({
         </div>
 
         <div className="popup-body">
-          {activeTab === "Explanation" && (
+          {loadError && (
+            <div className="alert" role="alert">
+              {loadError}
+            </div>
+          )}
+          {!loadError && activeTab === "Explanation" && (
             <div
               className="prose"
               dangerouslySetInnerHTML={{ __html: explanationHtml }}
             />
           )}
-          {activeTab === "Code" && (
+          {!loadError && activeTab === "Code" && (
             <div className="popup-code-wrap">
               <button
                 type="button"
