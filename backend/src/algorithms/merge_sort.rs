@@ -55,8 +55,9 @@ fn sort_node(
     y: i64,
 ) -> Vec<i64> {
     if input.len() <= 1 {
+        vis.set_status(node_id, NodeStatus::Sorted);
         vis.snapshot(format!(
-            "Array [{}] is already sorted.",
+            "[{}] has one value, so it is already sorted.",
             format_array(input)
         ));
         return input.to_vec();
@@ -75,7 +76,7 @@ fn sort_node(
     vis.add_edge(node_id, &left_id);
     vis.add_edge(node_id, &right_id);
     vis.snapshot(format!(
-        "Splitting [{}] into [{}] and [{}]",
+        "Split [{}] into [{}] and [{}].",
         format_array(input),
         format_array(left),
         format_array(right)
@@ -98,12 +99,24 @@ fn sort_node(
     vis.remove_node(&left_id);
     vis.remove_node(&right_id);
     vis.set_status(node_id, NodeStatus::Sorted);
-    vis.snapshot(format!("Sorted [{}]", format_array(&merged)));
+    vis.snapshot(format!(
+        "[{}] is now sorted.",
+        format_array(&merged)
+    ));
 
     merged
 }
 
-/// Merge two sorted arrays and record the comparison steps.
+/// Clear the compare and selection marks on the nodes of one merge.
+/// Used cells stay dull until the merge ends.
+fn clear_marks(vis: &mut Visualizer, parent_id: &str, left_id: &str, right_id: &str) {
+    for id in [parent_id, left_id, right_id] {
+        vis.clear_highlights(id);
+        vis.clear_selected(id);
+    }
+}
+
+/// Merge two sorted arrays and record the comparison and pick steps.
 fn merge(
     vis: &mut Visualizer,
     parent_id: &str,
@@ -115,50 +128,107 @@ fn merge(
 ) -> Vec<i64> {
     let mut result = Vec::with_capacity(total_len);
     let (mut i, mut j) = (0usize, 0usize);
+    vis.clear_consumed(left_id);
+    vis.clear_consumed(right_id);
 
     while i < left.len() && j < right.len() {
+        // Compare: mark both candidates and light up both child edges.
+        clear_marks(vis, parent_id, left_id, right_id);
+        show_merged(vis, parent_id, &result, total_len);
         vis.highlight(left_id, i);
         vis.highlight(right_id, j);
-        show_merged(vis, parent_id, &result, total_len);
-        vis.snapshot(format!("Comparing {} and {}", left[i], right[j]));
+        vis.set_edge_status(parent_id, left_id, NodeStatus::Active);
+        vis.set_edge_status(parent_id, right_id, NodeStatus::Active);
+        vis.snapshot(format!(
+            "Compare {} from the left half with {} from the right half.",
+            left[i], right[j]
+        ));
 
-        if left[i] <= right[j] {
-            result.push(left[i]);
+        // Pick: mark the smaller value and move it into the parent array.
+        let from_left = left[i] <= right[j];
+        let (value, side) = if from_left {
+            (left[i], "left")
+        } else {
+            (right[j], "right")
+        };
+        clear_marks(vis, parent_id, left_id, right_id);
+        if from_left {
+            vis.select(left_id, i);
+            vis.consume(left_id, i);
             i += 1;
         } else {
-            result.push(right[j]);
+            vis.select(right_id, j);
+            vis.consume(right_id, j);
             j += 1;
         }
+        vis.set_edge_status(
+            parent_id,
+            left_id,
+            if from_left {
+                NodeStatus::Active
+            } else {
+                NodeStatus::Normal
+            },
+        );
+        vis.set_edge_status(
+            parent_id,
+            right_id,
+            if from_left {
+                NodeStatus::Normal
+            } else {
+                NodeStatus::Active
+            },
+        );
+        result.push(value);
+        show_merged(vis, parent_id, &result, total_len);
+        vis.select(parent_id, result.len() - 1);
+        vis.snapshot(format!(
+            "{value} is smaller. Move {value} from the {side} half into the merged array."
+        ));
     }
 
     while i < left.len() {
-        vis.clear_highlights(right_id);
-        vis.highlight(left_id, i);
-        result.push(left[i]);
+        clear_marks(vis, parent_id, left_id, right_id);
+        vis.set_edge_status(parent_id, left_id, NodeStatus::Active);
+        vis.set_edge_status(parent_id, right_id, NodeStatus::Normal);
+        vis.select(left_id, i);
+        vis.consume(left_id, i);
+        let value = left[i];
         i += 1;
+        result.push(value);
         show_merged(vis, parent_id, &result, total_len);
+        vis.select(parent_id, result.len() - 1);
         vis.snapshot(format!(
-            "Adding remaining element from left array: {}",
-            left[i - 1]
+            "The right half is empty. Move {value} from the left half into the merged array."
         ));
     }
 
     while j < right.len() {
-        vis.clear_highlights(left_id);
-        vis.highlight(right_id, j);
-        result.push(right[j]);
+        clear_marks(vis, parent_id, left_id, right_id);
+        vis.set_edge_status(parent_id, left_id, NodeStatus::Normal);
+        vis.set_edge_status(parent_id, right_id, NodeStatus::Active);
+        vis.select(right_id, j);
+        vis.consume(right_id, j);
+        let value = right[j];
         j += 1;
+        result.push(value);
         show_merged(vis, parent_id, &result, total_len);
+        vis.select(parent_id, result.len() - 1);
         vis.snapshot(format!(
-            "Adding remaining element from right array: {}",
-            right[j - 1]
+            "The left half is empty. Move {value} from the right half into the merged array."
         ));
     }
 
-    vis.clear_highlights(left_id);
-    vis.clear_highlights(right_id);
+    clear_marks(vis, parent_id, left_id, right_id);
+    vis.set_edge_status(parent_id, left_id, NodeStatus::Normal);
+    vis.set_edge_status(parent_id, right_id, NodeStatus::Normal);
     show_merged(vis, parent_id, &result, total_len);
-    vis.snapshot(format!("Merged into [{}]", format_array(&result)));
+    vis.snapshot(format!(
+        "Merged [{}] and [{}] into [{}].",
+        format_array(left),
+        format_array(right),
+        format_array(&result)
+    ));
 
     result
 }
@@ -168,7 +238,7 @@ pub fn generate(input: &[i64]) -> StepList {
     let mut vis = Visualizer::new();
     let root_id = add_array_node(&mut vis, input, 0, 0);
     vis.snapshot(format!(
-        "Starting merge sort on [{}]",
+        "Starting merge sort on [{}]. First, split it into smaller parts.",
         format_array(input)
     ));
 

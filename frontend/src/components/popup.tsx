@@ -18,33 +18,51 @@ const Popup: React.FC<PopupProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<"Explanation" | "Code">("Explanation");
   const [data, setData] = useState<string>("");
-  const [ExplanationHtml, setExplanationHtml] = useState<string>("");
+  const [explanationHtml, setExplanationHtml] = useState<string>("");
   const [copied, setCopied] = useState(false);
 
-  const customStyle = {
-    borderRadius: "10px",
-    backgroundColor: "#030712",
+  const codeStyle = {
+    margin: 0,
+    borderRadius: "8px",
+    border: "1px solid #3d3a39",
+    backgroundColor: "#141414",
+    fontSize: "13px",
+    padding: "16px",
   };
 
   useEffect(() => {
+    let cancelled = false;
     const fetchData = async () => {
       try {
         const [codeResponse, explanationResponse] = await Promise.all([
           fetch("/" + codeFileName),
-          fetch("/" + explanationFileName)
+          fetch("/" + explanationFileName),
         ]);
         const [sourceCode, explanationText] = await Promise.all([
           codeResponse.text(),
-          explanationResponse.text()
+          explanationResponse.text(),
         ]);
-        setData(sourceCode);
-        setExplanationHtml(explanationText);
+        if (!cancelled) {
+          setData(sourceCode);
+          setExplanationHtml(explanationText);
+        }
       } catch (error) {
         console.error("Error fetching the text file:", error);
       }
     };
-    fetchData();
+    void fetchData();
+    return () => {
+      cancelled = true;
+    };
   }, [codeFileName, explanationFileName]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   const copyToClipboard = () => {
     navigator.clipboard.writeText(data);
@@ -53,58 +71,78 @@ const Popup: React.FC<PopupProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-20">
-      <div className="bg-gray-900 rounded-lg w-full max-w-5xl min-w-[300px] h-5/6 border-white border-2 flex flex-col shadow-3xl ">
-        <div className="flex justify-between p-3 border-b border-gray-700">
-          <h2 className="text-2xl font-bold text-white">Explanation & Code</h2>
+    <div
+      className="popup-overlay"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="popup"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Explanation and code"
+      >
+        <div className="popup-head">
+          <div className="popup-title-wrap">
+            <span className="popup-eyebrow">Reference</span>
+            <h2 className="popup-title">Explanation &amp; code</h2>
+          </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-gray-400 hover:text-red-500 transition-colors duration-200"
+            className="popup-close"
+            aria-label="Close popup"
           >
-            <IoClose size={30} />
+            <IoClose size={18} />
           </button>
         </div>
-        <div className="flex border-b border-gray-700">
-          {["Explanation", "Code"].map((tab) => (
+
+        <div className="popup-tabs" role="tablist">
+          {(["Explanation", "Code"] as const).map((tab) => (
             <button
-            key={tab}
-            className={`flex-1 p-2 font-semibold text-xl transition-all duration-200 focus:outline-none ${
-              activeTab === tab
-                ? "border-b-2 border-blue-500 text-blue-500"
-                : "text-gray-400 hover:text-gray-100  "
-            }`}
-            onClick={() => setActiveTab(tab as "Explanation" | "Code")}
-          >
-            {/* {tab.charAt(0).toUpperCase() + tab.slice(1)} */}
-            {tab}
-          </button>
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab}
+              className={`popup-tab ${activeTab === tab ? "active" : ""}`}
+              onClick={() => setActiveTab(tab)}
+            >
+              {tab}
+            </button>
           ))}
         </div>
 
-        <div className="flex-1 overflow-auto">
+        <div className="popup-body">
           {activeTab === "Explanation" && (
             <div
-              className="px-6"
-              dangerouslySetInnerHTML={{ __html: ExplanationHtml }}
+              className="prose"
+              dangerouslySetInnerHTML={{ __html: explanationHtml }}
             />
           )}
           {activeTab === "Code" && (
-            <div className="relative px-6 py-2">
-              <div className="sticky top-0  w-full z-10 flex justify-end">
-                <button
-                  onClick={copyToClipboard}
-                  className={`px-2 py-2 mt-2 mr-2 text-white rounded-full ${
-                    copied ? "bg-green-500" : "bg-blue-600"
-                  }`}
-                >
-                  {copied ? <IoMdCheckmarkCircleOutline /> : <FaRegCopy />}
-                </button>
-              </div>
+            <div className="popup-code-wrap">
+              <button
+                type="button"
+                onClick={copyToClipboard}
+                className={`copy-btn ${copied ? "copied" : ""}`}
+                aria-label="Copy code"
+              >
+                {copied ? (
+                  <>
+                    <IoMdCheckmarkCircleOutline size={14} /> Copied
+                  </>
+                ) : (
+                  <>
+                    <FaRegCopy size={12} /> Copy
+                  </>
+                )}
+              </button>
               <SyntaxHighlighter
                 language="python"
                 style={nightOwl}
-                showLineNumbers={true}
-                customStyle={customStyle}
+                showLineNumbers
+                customStyle={codeStyle}
               >
                 {data}
               </SyntaxHighlighter>

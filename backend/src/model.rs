@@ -17,6 +17,15 @@ pub struct Cell {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     pub highlight: bool,
+    /// True for the cell the algorithm selected or moved (for example the
+    /// value merge sort copies into the parent array).
+    #[serde(default)]
+    pub selected: bool,
+    /// True after the algorithm has used this cell (for example a value that
+    /// merge sort already copied into the parent array). The frontend shows
+    /// used cells in a dull shade.
+    #[serde(default)]
+    pub consumed: bool,
 }
 
 impl Cell {
@@ -25,6 +34,8 @@ impl Cell {
             value,
             label: None,
             highlight: false,
+            selected: false,
+            consumed: false,
         }
     }
 
@@ -34,6 +45,8 @@ impl Cell {
             value: 0,
             label: Some(label.into()),
             highlight: false,
+            selected: false,
+            consumed: false,
         }
     }
 }

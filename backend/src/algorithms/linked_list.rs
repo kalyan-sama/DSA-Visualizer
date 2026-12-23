@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use crate::algorithms::{parse_input, Algorithm};
 use crate::error::ApiError;
 use crate::model::{NodeStatus, StepList};
-use crate::visualizer::Visualizer;
+use crate::visualizer::{format_count, format_value, Visualizer};
 
 const MAX_ITEMS: usize = 15;
 /// Horizontal space between two list nodes, in pixels.
@@ -112,9 +112,9 @@ pub fn generate(items: &[String], operation: Option<&LinkedListOperation>) -> St
         .collect();
     refresh(&mut vis, &ids);
     vis.snapshot(if items.is_empty() {
-        "List is empty"
+        "List is empty. Add a value to start.".to_string()
     } else {
-        "List ready"
+        format!("List ready with {}.", format_count(items.len()))
     });
 
     match operation {
@@ -124,25 +124,38 @@ pub fn generate(items: &[String], operation: Option<&LinkedListOperation>) -> St
             ids.insert(0, id.clone());
             refresh(&mut vis, &ids);
             vis.set_status(&id, NodeStatus::Active);
-            vis.snapshot(format!("Inserting {value} at the head"));
+            vis.snapshot(format!(
+                "Inserting {} at the head of the list.",
+                format_value(value)
+            ));
             vis.set_status(&id, NodeStatus::Sorted);
-            vis.snapshot(format!("Inserted {value} at the head"));
+            vis.snapshot(format!(
+                "Inserted {}. It is now the head of the list.",
+                format_value(value)
+            ));
         }
         Some(LinkedListOperation::InsertTail { value }) => {
             let id = vis.add_text_node(value, 0, 0);
             ids.push(id.clone());
             refresh(&mut vis, &ids);
             vis.set_status(&id, NodeStatus::Active);
-            vis.snapshot(format!("Inserting {value} at the tail"));
+            vis.snapshot(format!(
+                "Inserting {} at the end of the list.",
+                format_value(value)
+            ));
             vis.set_status(&id, NodeStatus::Sorted);
-            vis.snapshot(format!("Inserted {value} at the tail"));
+            vis.snapshot(format!(
+                "Inserted {}. It is now the last node of the list.",
+                format_value(value)
+            ));
         }
         Some(LinkedListOperation::InsertAt { value, index }) => {
             let idx = *index as usize;
             for i in 0..idx {
                 vis.set_status(&ids[i], NodeStatus::Active);
                 vis.snapshot(format!(
-                    "Inserting {value}: traversing to index {idx}, at node {i}"
+                    "Looking for index {idx}: passing node {i} with value {}.",
+                    format_value(&items[i])
                 ));
             }
             vis.reset_statuses();
@@ -150,45 +163,70 @@ pub fn generate(items: &[String], operation: Option<&LinkedListOperation>) -> St
             ids.insert(idx, id.clone());
             refresh(&mut vis, &ids);
             vis.set_status(&id, NodeStatus::Active);
-            vis.snapshot(format!("Inserting {value} at index {idx}"));
+            vis.snapshot(format!(
+                "Inserting {} at index {idx}.",
+                format_value(value)
+            ));
             vis.set_status(&id, NodeStatus::Sorted);
-            vis.snapshot(format!("Inserted {value} at index {idx}"));
+            vis.snapshot(format!(
+                "Inserted {} at index {idx}.",
+                format_value(value)
+            ));
         }
         Some(LinkedListOperation::DeleteHead) => {
             let id = ids.remove(0);
             let value = items.first().expect("list must not be empty");
             vis.set_status(&id, NodeStatus::Danger);
-            vis.snapshot(format!("Deleting {value} at the head"));
+            vis.snapshot(format!(
+                "Deleting the head node {}.",
+                format_value(value)
+            ));
             vis.remove_node(&id);
             refresh(&mut vis, &ids);
-            vis.snapshot(format!("Deleted {value} at the head"));
+            vis.snapshot(format!(
+                "Removed {} from the head of the list.",
+                format_value(value)
+            ));
         }
         Some(LinkedListOperation::DeleteTail) => {
             let id = ids.pop().expect("list must not be empty");
             let value = items.last().expect("list must not be empty");
             vis.set_status(&id, NodeStatus::Danger);
-            vis.snapshot(format!("Deleting {value} at the tail"));
+            vis.snapshot(format!(
+                "Deleting the last node {}.",
+                format_value(value)
+            ));
             vis.remove_node(&id);
             refresh(&mut vis, &ids);
-            vis.snapshot(format!("Deleted {value} at the tail"));
+            vis.snapshot(format!(
+                "Removed {} from the end of the list.",
+                format_value(value)
+            ));
         }
         Some(LinkedListOperation::DeleteAt { index }) => {
             let idx = *index as usize;
             for i in 0..idx {
                 vis.set_status(&ids[i], NodeStatus::Active);
                 vis.snapshot(format!(
-                    "Deleting at index {idx}: traversing, at node {i}"
+                    "Looking for index {idx}: passing node {i} with value {}.",
+                    format_value(&items[i])
                 ));
             }
             vis.reset_statuses();
             let id = ids[idx].clone();
             let value = &items[idx];
             vis.set_status(&id, NodeStatus::Danger);
-            vis.snapshot(format!("Deleting {value} at index {idx}"));
+            vis.snapshot(format!(
+                "Deleting {} at index {idx}.",
+                format_value(value)
+            ));
             ids.remove(idx);
             vis.remove_node(&id);
             refresh(&mut vis, &ids);
-            vis.snapshot(format!("Deleted {value} at index {idx}"));
+            vis.snapshot(format!(
+                "Removed {} from index {idx}.",
+                format_value(value)
+            ));
         }
     }
 

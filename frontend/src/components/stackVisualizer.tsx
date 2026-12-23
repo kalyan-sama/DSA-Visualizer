@@ -1,17 +1,18 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Popup from "./popup";
-import { ApiStep, NodeStatus, fetchSteps } from "../api/steps";
+import { ApiStep, fetchSteps } from "../api/steps";
+import StepMessage from "./StepMessage";
 
 type StackOperation =
   | { type: "push"; value: string }
   | { type: "pop" }
   | { type: "clear" };
 
-const STATUS_CLASSES: Record<NodeStatus, string> = {
-  normal: "border-white",
-  active: "border-yellow-400 bg-yellow-900",
-  sorted: "border-green-500 bg-green-900",
-  danger: "border-red-500 bg-red-900",
+type StackAnim = {
+  kind: "push" | "pop" | "clear";
+  value: string;
+  prev: string[];
+  message: string;
 };
 
 function nodeText(node: ApiStep["nodes"][number]): string {
@@ -26,6 +27,14 @@ const StackVisualizer: React.FC = () => {
   const [error, setError] = useState<string>("");
   const [inputError, setInputError] = useState<string>("");
   const [isPopupOpen, setIsPopupOpen] = useState(false);
+  const [anim, setAnim] = useState<StackAnim | null>(null);
+  const animTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (animTimer.current !== null) window.clearTimeout(animTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (error) {
@@ -49,8 +58,67 @@ const StackVisualizer: React.FC = () => {
         .map(nodeText)
     : [];
 
+  // One row per item, from top to bottom. During an operation the previous
+  // items are shown with an animation class for the block that moves.
+  const view: { key: string; value: string; cls: string; delay?: number }[] = anim
+    ? (() => {
+        const prevTopFirst = [...anim.prev].reverse();
+        if (anim.kind === "push") {
+          return [
+            { key: "anim-new", value: anim.value, cls: "st-sorted stack-enter" },
+            ...prevTopFirst.map((value, i) => ({
+              key: `anim-push-${i}-${value}`,
+              value,
+              cls: "st-normal",
+            })),
+          ];
+        }
+        if (anim.kind === "clear") {
+          return prevTopFirst.map((value, i) => ({
+            key: `anim-clear-${i}-${value}`,
+            value,
+            cls: "st-danger stack-clear",
+            delay: i * 70,
+          }));
+        }
+        return prevTopFirst.map((value, i) => ({
+          key: `anim-pop-${i}-${value}`,
+          value,
+          cls: i === 0 ? "st-danger stack-exit" : "st-normal",
+        }));
+      })()
+    : step
+    ? [...step.nodes]
+        .sort((a, b) => a.y - b.y)
+        .map((node) => ({ key: node.id, value: nodeText(node), cls: "st-normal" }))
+    : [];
+
+  const displayItems = view.map((item) => item.value);
+
+  const startAnim = (next: StackAnim) => {
+    if (animTimer.current !== null) window.clearTimeout(animTimer.current);
+    setAnim(next);
+    const duration =
+      next.kind === "clear" ? 750 + Math.min(next.prev.length, 8) * 70 : 900;
+    animTimer.current = window.setTimeout(() => {
+      setAnim(null);
+      animTimer.current = null;
+    }, duration);
+  };
+
+  const stopAnim = () => {
+    if (animTimer.current !== null) {
+      window.clearTimeout(animTimer.current);
+      animTimer.current = null;
+    }
+    setAnim(null);
+  };
+
   const loadSteps = useCallback(
-    async (currentItems: string[], operation: StackOperation | null) => {
+    async (
+      currentItems: string[],
+      operation: StackOperation | null
+    ): Promise<ApiStep[] | null> => {
       setError("");
       try {
         const newSteps = await fetchSteps("stack", {
@@ -58,14 +126,14 @@ const StackVisualizer: React.FC = () => {
           operation,
         });
         setSteps(newSteps);
-        return true;
+        return newSteps;
       } catch (err) {
         setError(
           err instanceof Error
             ? err.message
-            : "Could not load steps. Is the backend running on port 8000?"
+            : "Could not load steps. Check your connection and try again."
         );
-        return false;
+        return null;
       }
     },
     []
@@ -80,10 +148,19 @@ const StackVisualizer: React.FC = () => {
       setInputError("Enter element to push");
       return;
     }
-    const ok = await loadSteps(items, { type: "push", value: element });
-    if (ok) {
+    const prev = items;
+    const newSteps = await loadSteps(prev, { type: "push", value: element });
+    if (newSteps) {
       setInputValue("");
       setInputError("");
+      startAnim({
+        kind: "push",
+        value: element,
+        prev,
+        message:
+          newSteps[newSteps.length - 2]?.message ??
+          `Pushing ${element} to the top`,
+      });
     }
   };
 
@@ -92,109 +169,188 @@ const StackVisualizer: React.FC = () => {
       setError("Cannot pop from an empty stack");
       return;
     }
-    await loadSteps(items, { type: "pop" });
+    const prev = items;
+    const top = prev[prev.length - 1];
+    const newSteps = await loadSteps(prev, { type: "pop" });
+    if (newSteps) {
+      startAnim({
+        kind: "pop",
+        value: top,
+        prev,
+        message:
+          newSteps[newSteps.length - 2]?.message ??
+          `Popping ${top} from the top`,
+      });
+    }
   };
 
   const clearStack = async () => {
-    await loadSteps(items, { type: "clear" });
+    const prev = items;
+    if (prev.length === 0) {
+      stopAnim();
+      await loadSteps(prev, { type: "clear" });
+      return;
+    }
+    stopAnim();
+    const newSteps = await loadSteps(prev, { type: "clear" });
+    if (newSteps) {
+      startAnim({
+        kind: "clear",
+        value: "",
+        prev,
+        message:
+          newSteps[newSteps.length - 2]?.message ??
+          `Clearing all ${prev.length} items from the stack.`,
+      });
+    }
   };
 
-  const getTopElement = () => items[items.length - 1] || "Stack is empty";
+  const topElement = displayItems[0];
 
   return (
-    <div className="max-w-md w-full p-8 mx-auto bg-gray-800 rounded-lg shadow-lg">
-      <h1 className="text-2xl text-white font-bold mb-6 text-center">
-        Stack Visualizer
-      </h1>
-      <div className="mb-2">
-        <input
-          type="text"
-          className={`w-full p-2 border-2 rounded mb-2 text-black bg-gray-100 ${
-            inputError ? "border-red-500" : ""
-          }`}
-          placeholder="Enter a value to push..."
-          maxLength={10}
-          value={inputValue}
-          onChange={(e) => setInputValue(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && void pushToStack(inputValue)}
-        />
-        {inputError && (
-          <p className="text-red-500 text-sm mb-2">{inputError}</p>
-        )}
-        <div className="flex flex-col">
-          <div className="flex flex-row space-x-2">
+    <div className="vz-shell">
+      <aside className="vz-side">
+        <div className="vz-side-head">
+          <span className="eyebrow">Data Structure</span>
+          <h1 className="vz-title">Stack</h1>
+          <p className="vz-sub">
+            Last in, first out. Push adds to the top. Pop removes the top.
+          </p>
+        </div>
+
+        <div className="control-group">
+          <label className="side-label" htmlFor="stack-input">
+            Push value
+          </label>
+          <input
+            id="stack-input"
+            type="text"
+            className={`input ${inputError ? "invalid" : ""}`}
+            placeholder="Enter a value to push..."
+            maxLength={10}
+            value={inputValue}
+            onChange={(e) => setInputValue(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && void pushToStack(inputValue)}
+          />
+          {inputError && <p className="field-error">{inputError}</p>}
+          <button
+            type="button"
+            className="btn btn-primary btn-block"
+            onClick={() => void pushToStack(inputValue)}
+          >
+            Push
+          </button>
+          <div className="btn-row">
             <button
-              className="flex-1 bg-purple-600 text-white font-semibold p-2 rounded hover:bg-purple-700"
-              onClick={() => void pushToStack(inputValue)}
-            >
-              Push
-            </button>
-            <button
-              className="flex-1 bg-red-600 text-white font-semibold p-2 rounded hover:bg-red-700"
+              type="button"
+              className="btn btn-outline"
               onClick={() => void popFromStack()}
             >
               Pop
             </button>
             <button
-              className="flex-1 bg-yellow-600 text-white font-semibold p-2 rounded hover:bg-yellow-700"
+              type="button"
+              className="btn btn-outline"
               onClick={() => void clearStack()}
             >
               Clear
             </button>
           </div>
           <button
+            type="button"
+            className="btn btn-ghost btn-block"
             onClick={() => setIsPopupOpen(true)}
-            className="flex-1 max-w-md mt-2 py-2 bg-blue-600 text-white rounded mb-4"
           >
-            Open Explanation & Code
+            Explanation &amp; code
           </button>
-          {isPopupOpen && (
-            <Popup
-              codeFileName={"utils/stack/stack.py"}
-              explanationFileName={"utils/stack/stack.html"}
-              onClose={() => setIsPopupOpen(false)}
-            />
-          )}
         </div>
-      </div>
-      {error && (
-        <div
-          className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-4"
-          role="alert"
-        >
-          <span className="block sm:inline">{error}</span>
-        </div>
-      )}
 
-      <div className="bg-gray-700 p-4 rounded-lg">
-        <p className="mb-4 text-lg font-semibold text-white">
-          Top Element:{" "}
-          <span className="text-yellow-400">{getTopElement()}</span>
-          <br />
-          Stack Size:{" "}
-          <span className="text-yellow-400">
-            {items.length || "Stack is empty"}
-          </span>
-        </p>
-        <div className="space-y-2">
-          {step &&
-            [...step.nodes]
-              .sort((a, b) => a.y - b.y)
-              .map((node) => (
-                <div
-                  key={node.id}
-                  className={`border-2 text-center rounded p-1 text-white ${
-                    STATUS_CLASSES[node.status]
-                  }`}
-                >
-                  {nodeText(node)}
-                </div>
-              ))}
+        <hr className="side-divider" />
+
+        <div className="metric-row">
+          <div className="metric">
+            <div className="metric-label">Top</div>
+            <div className={`metric-value ${topElement ? "" : "empty"}`}>
+              {topElement ?? "Stack is empty"}
+            </div>
+          </div>
+          <div className="metric">
+            <div className="metric-label">Size</div>
+            <div className="metric-value">{displayItems.length}</div>
+          </div>
         </div>
-        {step && (
-          <p className="mt-3 text-sm text-gray-300">{step.message}</p>
+
+        {error && (
+          <div className="alert" role="alert">
+            {error}
+          </div>
         )}
-      </div>
+      </aside>
+
+      <section className="vz-stage plain">
+        <div className="stage-wrap">
+          <div className="stage-center">
+            {view.length > 0 ? (
+              <div className="stack-view">
+                {view.map((item, index) => (
+                  <div className="stack-row" key={item.key}>
+                    <div
+                      className={`cell stack-item ${item.cls}`}
+                      style={
+                        item.delay
+                          ? { animationDelay: `${item.delay}ms` }
+                          : undefined
+                      }
+                    >
+                      {item.value}
+                    </div>
+                    {index === 0 && (
+                      <span className="stack-top-tag">← TOP</span>
+                    )}
+                  </div>
+                ))}
+                <div className="stack-base" />
+              </div>
+            ) : (
+              <div className="empty-state">
+                Stack is empty. Push a value to begin.
+              </div>
+            )}
+          </div>
+
+          <div className="stage-footer">
+            <div className="step-panel">
+              <div className="step-panel-head">
+                <span className="step-panel-title">Current step</span>
+                <span className="step-count">
+                  {displayItems.length > 0
+                    ? `${displayItems.length} item${displayItems.length === 1 ? "" : "s"}`
+                    : "Idle"}
+                </span>
+              </div>
+              <p className="step-msg">
+                <StepMessage
+                  text={
+                    anim
+                      ? anim.message
+                      : step && displayItems.length > 0
+                      ? step.message
+                      : "No step yet. Push a value to start."
+                  }
+                />
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {isPopupOpen && (
+        <Popup
+          codeFileName={"utils/stack/stack.py"}
+          explanationFileName={"utils/stack/stack.html"}
+          onClose={() => setIsPopupOpen(false)}
+        />
+      )}
     </div>
   );
 };

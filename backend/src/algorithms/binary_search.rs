@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use crate::algorithms::{parse_input, validate_array, Algorithm};
 use crate::error::ApiError;
 use crate::model::{NodeStatus, StepList};
-use crate::visualizer::Visualizer;
+use crate::visualizer::{format_array, Visualizer};
 
 /// Horizontal space between two array cells, in pixels.
 const NODE_SPACING: i64 = 60;
@@ -62,21 +62,24 @@ pub fn generate(array: &[i64], key: i64) -> StepList {
     let mut low = 0i64;
     let mut high = len as i64 - 1;
     show_pointers(&mut vis, low, high, None);
-    vis.snapshot(format!("Searching for {key} in the array"));
+    vis.snapshot(format!(
+        "Searching for {key} in [{}]. Low, mid and high show the current range.",
+        format_array(array)
+    ));
 
     while low <= high {
         let mid = ((low + high) / 2) as usize;
         vis.set_status(&ids[mid], NodeStatus::Active);
         show_pointers(&mut vis, low, high, Some(mid));
         vis.snapshot(format!(
-            "low = {low}, high = {high}, mid = {mid}: value is {}",
+            "Range {low} to {high}: mid is {mid}, which holds {}. Compare it with {key}.",
             array[mid]
         ));
 
         if array[mid] == key {
             vis.set_status(&ids[mid], NodeStatus::Sorted);
             show_pointers(&mut vis, low, high, Some(mid));
-            vis.snapshot(format!("Key {key} found at index {mid}"));
+            vis.snapshot(format!("Found the key {key} at index {mid}."));
             return vis.into_step_list("binary-search", input);
         }
 
@@ -85,20 +88,22 @@ pub fn generate(array: &[i64], key: i64) -> StepList {
             low = mid as i64 + 1;
             show_pointers(&mut vis, low, high, None);
             vis.snapshot(format!(
-                "{} is less than {key}; move low to {low}",
+                "{} is less than {key}, so move low past mid to index {low}.",
                 array[mid]
             ));
         } else {
             high = mid as i64 - 1;
             show_pointers(&mut vis, low, high, None);
             vis.snapshot(format!(
-                "{} is greater than {key}; move high to {high}",
+                "{} is greater than {key}, so move high below mid to index {high}.",
                 array[mid]
             ));
         }
     }
 
     show_pointers(&mut vis, low, high, None);
-    vis.snapshot(format!("Key {key} not found in the array"));
+    vis.snapshot(format!(
+        "The range is empty. The key {key} is not in the array."
+    ));
     vis.into_step_list("binary-search", input)
 }

@@ -159,6 +159,8 @@ impl Visualizer {
             node.scale = None;
             for cell in node.cells.iter_mut().flatten() {
                 cell.highlight = false;
+                cell.selected = false;
+                cell.consumed = false;
             }
         }
         for edge in self.edges.iter_mut() {
@@ -204,6 +206,38 @@ impl Visualizer {
         }
     }
 
+    /// Mark one cell as selected and clear the other selected marks on the node.
+    pub fn select(&mut self, id: &str, index: usize) {
+        let node = self.node_mut(id);
+        for (i, cell) in node.cells.iter_mut().enumerate() {
+            if let Some(cell) = cell {
+                cell.selected = i == index;
+            }
+        }
+    }
+
+    pub fn clear_selected(&mut self, id: &str) {
+        let node = self.node_mut(id);
+        for cell in node.cells.iter_mut().flatten() {
+            cell.selected = false;
+        }
+    }
+
+    /// Mark one cell as used. Used cells stay dull in later steps.
+    pub fn consume(&mut self, id: &str, index: usize) {
+        let node = self.node_mut(id);
+        if let Some(Some(cell)) = node.cells.get_mut(index) {
+            cell.consumed = true;
+        }
+    }
+
+    pub fn clear_consumed(&mut self, id: &str) {
+        let node = self.node_mut(id);
+        for cell in node.cells.iter_mut().flatten() {
+            cell.consumed = false;
+        }
+    }
+
     pub fn set_status(&mut self, id: &str, status: NodeStatus) {
         self.node_mut(id).status = status;
     }
@@ -230,4 +264,19 @@ pub fn format_array(values: &[i64]) -> String {
         .map(|v| v.to_string())
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// Wrap a text value in quotes for step messages, for example `"apple"`.
+/// The frontend styles quoted text as a value chip.
+pub fn format_value(value: &str) -> String {
+    format!("\"{}\"", value.replace('"', "'"))
+}
+
+/// `1 item` or `3 items`, for step messages.
+pub fn format_count(count: usize) -> String {
+    if count == 1 {
+        "1 item".to_string()
+    } else {
+        format!("{count} items")
+    }
 }

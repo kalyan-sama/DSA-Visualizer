@@ -12,6 +12,7 @@ import ReactFlow, {
 import "reactflow/dist/style.css";
 import Popup from "./popup";
 import { ApiStep, NodeStatus, fetchSteps } from "../api/steps";
+import StepMessage from "./StepMessage";
 
 const MAX_VALUES = 12;
 const STEP_DELAY_MS = 1000;
@@ -27,17 +28,23 @@ interface NodeVisual {
 }
 
 const NODE_VISUALS: Record<NodeStatus, NodeVisual> = {
-  normal: { border: "white", bg: "rgba(75, 85, 99, 0.6)" },
-  active: { border: "#eab308", bg: "#713f12" },
-  sorted: { border: "#0ad655", bg: "#166534" },
-  danger: { border: "#fc1302", bg: "#901717" },
+  normal: { border: "#3d3a39", bg: "#1a1a1a" },
+  active: { border: "#f5c451", bg: "rgba(245, 196, 81, 0.16)" },
+  sorted: { border: "#00d992", bg: "rgba(0, 217, 146, 0.16)" },
+  danger: { border: "#ff6b6b", bg: "rgba(255, 107, 107, 0.16)" },
 };
 
 const EDGE_COLORS: Record<NodeStatus, string> = {
-  normal: "white",
-  active: "#eab308",
-  sorted: "#0ad655",
-  danger: "#fc1302",
+  normal: "#5a5553",
+  active: "#f5c451",
+  sorted: "#00d992",
+  danger: "#ff6b6b",
+};
+
+const OPERATION_LABELS: Record<BstOperation["type"], string> = {
+  insert: "Insert",
+  search: "Search",
+  delete: "Delete",
 };
 
 function generateRandomValues(): number[] {
@@ -56,8 +63,13 @@ const BST: React.FC = () => {
   const [error, setError] = useState("");
   const [isAutoMode, setIsAutoMode] = useState(false);
   const [isPopupOpen, setIsPopupOpen] = useState(false);
+  const [activeOp, setActiveOp] = useState<{
+    type: BstOperation["type"];
+    value: number;
+  } | null>(null);
 
   const reactFlowInstance = useRef<ReactFlowInstance | null>(null);
+  const fittedSteps = useRef<ApiStep[] | null>(null);
 
   // Ask the backend for the steps. The backend does all tree work.
   // Returns true when the steps loaded.
@@ -80,7 +92,7 @@ const BST: React.FC = () => {
         setError(
           err instanceof Error
             ? err.message
-            : "Could not load steps. Is the backend running on port 8000?"
+            : "Could not load steps. Check your connection and try again."
         );
         return false;
       } finally {
@@ -95,6 +107,7 @@ const BST: React.FC = () => {
     setValues(newValues);
     setInputValue("");
     setInputError("");
+    setActiveOp(null);
     await loadSteps(newValues, null);
   }, [loadSteps]);
 
@@ -117,17 +130,20 @@ const BST: React.FC = () => {
       return {
         id: node.id,
         position: { x: node.x, y: node.y },
+        className: `bst-node bst-${node.status}`,
         data: { label: value ?? "" },
         style: {
-          width: 40,
-          height: 40,
+          width: 42,
+          height: 42,
           borderRadius: "50%",
           border: `2px solid ${visual.border}`,
-          color: "white",
+          color: "#f2f2f2",
+          fontFamily: '"JetBrains Mono", monospace',
+          fontWeight: 600,
           display: "flex",
           justifyContent: "center",
           alignItems: "center",
-          fontSize: "14px",
+          fontSize: "13px",
           backgroundColor: visual.bg,
         },
       };
@@ -138,7 +154,11 @@ const BST: React.FC = () => {
       source: edge.source,
       target: edge.target,
       markerEnd: { type: MarkerType.ArrowClosed, color: EDGE_COLORS[edge.status] },
-      style: { strokeWidth: 2, stroke: EDGE_COLORS[edge.status] },
+      style: {
+        strokeWidth: edge.status === "normal" ? 2 : 3,
+        stroke: EDGE_COLORS[edge.status],
+        transition: "stroke 0.25s ease, stroke-width 0.25s ease",
+      },
       animated: edge.status !== "normal",
     }));
 
@@ -146,11 +166,16 @@ const BST: React.FC = () => {
     setEdges(flowEdges);
   }, [steps, currentStep, setNodes, setEdges]);
 
+  // Fit the view once per new operation, not on every node move.
   useEffect(() => {
-    if (reactFlowInstance.current) {
-      reactFlowInstance.current.fitView();
+    if (fittedSteps.current === steps) return;
+    fittedSteps.current = steps;
+    if (steps.length > 0) {
+      requestAnimationFrame(() =>
+        reactFlowInstance.current?.fitView({ padding: 0.2 })
+      );
     }
-  }, [nodes, edges]);
+  }, [steps]);
 
   useEffect(() => {
     if (!isAutoMode) return;
@@ -164,6 +189,10 @@ const BST: React.FC = () => {
 
   const onNext = () => {
     setCurrentStep((step) => Math.min(step + 1, steps.length - 1));
+  };
+
+  const onPrevious = () => {
+    setCurrentStep((step) => Math.max(step - 1, 0));
   };
 
   const onAuto = () => {
@@ -190,6 +219,7 @@ const BST: React.FC = () => {
     setInputValue("");
     const loaded = await loadSteps(values, typedOperation);
     if (!loaded) return;
+    setActiveOp({ type: operation.type, value });
 
     // Keep the client's value list in sync for the next request.
     if (operation.type === "insert" && !values.includes(value)) {
@@ -201,70 +231,115 @@ const BST: React.FC = () => {
 
   const message =
     steps[currentStep]?.message ??
-    (isLoading ? "Computing steps on the server..." : "");
+    (isLoading ? "Building the steps..." : "");
 
   return (
-    <div className="flex h-screen w-full">
-      <div className="w-1/4 p-4">
-        <h2 className="text-xl font-bold mb-8 text-center text-white">
-          BST Visualizer
-        </h2>
-        <div className="flex flex-col">
+    <div className="vz-shell">
+      <aside className="vz-side">
+        <div className="vz-side-head">
+          <span className="eyebrow">Data Structure · Tree</span>
+          <h1 className="vz-title">Binary search tree</h1>
+          <p className="vz-sub">
+            Left children are smaller. Right children are larger. Insert,
+            search and delete keys.
+          </p>
+        </div>
+
+        <div className="control-group">
+          <span className="side-label">Tree</span>
           <button
+            type="button"
+            className="btn btn-outline btn-block"
             onClick={() => void handleNewTree()}
-            className="bg-purple-800 text-white font-semibold p-2 rounded hover:bg-purple-900 mb-3 mt-3"
             disabled={isAutoMode || isLoading}
           >
-            Generate New Tree
+            Generate new tree
           </button>
-          <div className="mb-3">
+          <p className="side-hint">
+            Starts a new tree with {MAX_VALUES} random keys.
+          </p>
+        </div>
+
+        <hr className="side-divider" />
+
+        <div className="control-group">
+          <span className="side-label">Key operation</span>
+          <div className="field">
+            <label className="side-label" htmlFor="bst-input">
+              Key
+            </label>
             <input
+              id="bst-input"
               type="number"
               value={inputValue}
               onChange={handleInputChange}
-              className={`w-full p-2 border-2 rounded-lg text-white bg-gray-800 ${
-                inputError ? "border-red-500" : "border-white"
-              }`}
-              placeholder="Enter an input value..."
+              className={`input ${inputError ? "invalid" : ""}`}
+              placeholder="Enter a key"
+              onKeyDown={(e) =>
+                e.key === "Enter" &&
+                void applyOperation({ type: "insert", value: 0 })
+              }
             />
-            {inputError && (
-              <div className="mt-1 text-red-500 text-xs">{inputError}</div>
-            )}
-            <div className="flex mt-3">
-              <button
-                onClick={() => void applyOperation({ type: "insert", value: 0 })}
-                className="flex-1 bg-blue-500 font-semibold text-white py-2 rounded mr-2"
-                disabled={isAutoMode || isLoading}
-              >
-                Insert
-              </button>
-              <button
-                onClick={() => void applyOperation({ type: "search", value: 0 })}
-                className="flex-1 bg-purple-500 font-semibold text-white py-2 rounded mr-2"
-                disabled={isAutoMode || isLoading}
-              >
-                Search
-              </button>
-              <button
-                onClick={() => void applyOperation({ type: "delete", value: 0 })}
-                className="flex-1 bg-red-500 font-semibold text-white py-2 rounded"
-                disabled={isAutoMode || isLoading}
-              >
-                Delete
-              </button>
-            </div>
+            {inputError && <p className="field-error">{inputError}</p>}
           </div>
-          <div className="flex gap-2">
+
+          <div className="btn-row">
             <button
-              onClick={() => setCurrentStep((s) => Math.max(s - 1, 0))}
-              className="flex-1 bg-blue-600 font-semibold text-white p-2 rounded"
-              disabled={isAutoMode || isLoading || currentStep === 0}
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void applyOperation({ type: "insert", value: 0 })}
+              disabled={isAutoMode || isLoading}
             >
-              Previous
+              Insert
             </button>
             <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => void applyOperation({ type: "search", value: 0 })}
+              disabled={isAutoMode || isLoading}
+            >
+              Search
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => void applyOperation({ type: "delete", value: 0 })}
+              disabled={isAutoMode || isLoading}
+            >
+              Delete
+            </button>
+          </div>
+          <p className="side-hint">
+            Type a key, then choose Insert, Search, or Delete. Press Enter to
+            insert the key.
+          </p>
+        </div>
+
+        <hr className="side-divider" />
+
+        <div className="control-group">
+          <span className="side-label">Playback</span>
+          <button
+            type="button"
+            className={`btn btn-block ${isAutoMode ? "btn-auto-on" : "btn-primary"}`}
+            onClick={onAuto}
+            disabled={steps.length <= 1 || isLoading}
+          >
+            {isAutoMode ? "Pause" : "Auto play"}
+          </button>
+          <div className="btn-row">
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={onPrevious}
+              disabled={isAutoMode || isLoading || currentStep === 0}
+            >
+              Previous step
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline"
               onClick={onNext}
-              className="flex-1 bg-green-500 font-semibold text-white p-2 rounded"
               disabled={
                 isAutoMode ||
                 isLoading ||
@@ -272,73 +347,111 @@ const BST: React.FC = () => {
                 currentStep === steps.length - 1
               }
             >
-              Next
-            </button>
-            <button
-              onClick={onAuto}
-              className={`flex-1 text-white font-semibold p-2 rounded ${
-                isAutoMode ? "bg-red-600" : "bg-yellow-600"
-              }`}
-              disabled={steps.length <= 1 || isLoading}
-            >
-              {isAutoMode ? "Pause" : "Auto"}
+              Next step
             </button>
           </div>
-          <button
-            onClick={() => setIsPopupOpen(true)}
-            className="flex-1 max-w-md mt-3 py-2 bg-blue-600 text-white font-semibold rounded mb-4"
-          >
-            Open Explanation & Code
-          </button>
-          {isPopupOpen && (
-            <Popup
-              codeFileName={"utils/BST/BST.py"}
-              explanationFileName={"utils/BST/BST.html"}
-              onClose={() => setIsPopupOpen(false)}
-            />
-          )}
+          <p className="side-hint">
+            Auto play runs every step for you. Or move one step at a time with
+            Previous step and Next step.
+          </p>
+        </div>
 
-          <div className="mt-4">
-            <p className="text-xl underline font-bold">Operation Steps:</p>
-            {error && (
-              <p className="text-red-400 mt-2">
-                {error}
-                <br />
-                Start the backend with <code>cargo run</code> in the{" "}
-                <code>backend</code> folder.
-              </p>
-            )}
-            {!error && (
-              <p>
-                {steps.length > 0 && (
-                  <>
-                    Step {currentStep + 1} of {steps.length}:{" "}
-                  </>
-                )}
-                {message}
-              </p>
-            )}
+        <button
+          type="button"
+          className="btn btn-ghost btn-block"
+          onClick={() => setIsPopupOpen(true)}
+        >
+          Explanation &amp; code
+        </button>
+
+        {isLoading && (
+          <div
+            className="alert"
+            style={{
+              borderColor: "#3d3a39",
+              background: "rgba(26,26,26,0.7)",
+              color: "var(--body)",
+            }}
+          >
+            Building the steps...
+          </div>
+        )}
+
+        {error && (
+          <div className="alert" role="alert">
+            {error}
+          </div>
+        )}
+      </aside>
+
+      <section className="vz-stage no-scroll">
+        <div className="stage-flow bst-flow">
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onInit={onInit}
+            defaultEdgeOptions={{
+              style: { strokeWidth: 2 },
+              markerEnd: { type: MarkerType.ArrowClosed },
+            }}
+            nodesDraggable={false}
+            fitView
+          >
+            <Background color="#262322" gap={22} />
+            <Controls showInteractive={false}></Controls>
+          </ReactFlow>
+        </div>
+
+        <div className="stage-footer">
+          <div className="step-panel">
+            <div className="step-panel-head">
+              <span className="step-panel-title">Tree steps</span>
+              <span className="step-count">
+                {steps.length > 0
+                  ? `Step ${currentStep + 1} of ${steps.length}`
+                  : "Idle"}
+              </span>
+            </div>
+            <p className="step-msg">
+              <StepMessage text={message || "No step yet."} />
+            </p>
+            <div className="legend merge-legend">
+              <span className="legend-item">
+                <span className="legend-dot dot-normal" /> Normal
+              </span>
+              <span className="legend-item">
+                <span className="legend-dot dot-active" /> Checking
+              </span>
+              <span className="legend-item">
+                <span className="legend-dot dot-sorted" /> Found / inserted
+              </span>
+              <span className="legend-item">
+                <span className="legend-dot dot-danger" /> Deleting
+              </span>
+            </div>
+            <div className="chip-row">
+              <span className="chip">
+                Keys <b>{values.length}</b>
+              </span>
+              {activeOp && (
+                <span className="chip">
+                  {OPERATION_LABELS[activeOp.type]} <b>{activeOp.value}</b>
+                </span>
+              )}
+            </div>
           </div>
         </div>
-      </div>
-      <div className="w-3/4 border-2 border-white">
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onInit={onInit}
-          defaultEdgeOptions={{
-            style: { strokeWidth: 2 },
-            markerEnd: { type: MarkerType.ArrowClosed },
-          }}
-          nodesDraggable={false}
-          fitView
-        >
-          <Background />
-          <Controls showInteractive={false}></Controls>
-        </ReactFlow>
-      </div>
+      </section>
+
+      {isPopupOpen && (
+        <Popup
+          codeFileName={"utils/BST/BST.py"}
+          explanationFileName={"utils/BST/BST.html"}
+          onClose={() => setIsPopupOpen(false)}
+        />
+      )}
     </div>
   );
 };

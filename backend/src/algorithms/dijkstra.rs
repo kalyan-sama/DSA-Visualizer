@@ -33,11 +33,21 @@ pub struct GraphEdge {
     pub weight: i64,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct Position {
+    pub x: i64,
+    pub y: i64,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct DijkstraRequest {
     pub nodes: Vec<String>,
     pub edges: Vec<GraphEdge>,
     pub start: String,
+    /// Optional node positions chosen by the caller, for example a shape.
+    /// When set, the layout step is skipped and these positions are used.
+    #[serde(default)]
+    pub positions: Option<HashMap<String, Position>>,
 }
 
 impl Algorithm for Dijkstra {
@@ -48,7 +58,12 @@ impl Algorithm for Dijkstra {
     fn run(&self, input: Value) -> Result<StepList, ApiError> {
         let req: DijkstraRequest = parse_input(input)?;
         validate(&req)?;
-        Ok(generate(&req.nodes, &req.edges, &req.start))
+        Ok(generate(
+            &req.nodes,
+            &req.edges,
+            &req.start,
+            req.positions.as_ref(),
+        ))
     }
 }
 
@@ -101,18 +116,107 @@ fn validate(req: &DijkstraRequest) -> Result<(), ApiError> {
             req.start
         )));
     }
+    if let Some(positions) = &req.positions {
+        for name in &req.nodes {
+            if !positions.contains_key(name) {
+                return Err(ApiError::bad_request(format!(
+                    "position for node {name} is missing"
+                )));
+            }
+        }
+        for name in positions.keys() {
+            if !req.nodes.contains(name) {
+                return Err(ApiError::bad_request(format!(
+                    "position for unknown node: {name}"
+                )));
+            }
+        }
+    }
     Ok(())
 }
 
+/// Cost of one layout: crossings between edges are expensive, and an edge
+/// that is far from its weighted rest length adds a small cost.
+fn layout_cost(
+    pos: &[(f64, f64)],
+    links: &[(usize, usize, f64)],
+    crossing_cost: f64,
+    length_cost: f64,
+) -> f64 {
+    let mut cost = 0.0;
+    for &(a, b, rest) in links {
+        let d = ((pos[a].0 - pos[b].0).powi(2) + (pos[a].1 - pos[b].1).powi(2)).sqrt();
+        let err = (d - rest) / rest;
+        cost += length_cost * err * err;
+    }
+    for i in 0..links.len() {
+        for j in (i + 1)..links.len() {
+            let (a, b, _) = links[i];
+            let (c, d, _) = links[j];
+            if a == c || a == d || b == c || b == d {
+                continue;
+            }
+            if segments_cross(pos[a], pos[b], pos[c], pos[d]) {
+                cost += crossing_cost;
+            }
+        }
+    }
+    cost
+}
+
+/// True when two segments cross or lie on top of each other.
+fn segments_cross(p1: (f64, f64), p2: (f64, f64), p3: (f64, f64), p4: (f64, f64)) -> bool {
+    let orient = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| {
+        (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)
+    };
+    let o1 = orient(p1, p2, p3);
+    let o2 = orient(p1, p2, p4);
+    let o3 = orient(p3, p4, p1);
+    let o4 = orient(p3, p4, p2);
+    let eps = 1e-6;
+    if ((o1 > eps && o2 < -eps) || (o1 < -eps && o2 > eps))
+        && ((o3 > eps && o4 < -eps) || (o3 < -eps && o4 > eps))
+    {
+        return true;
+    }
+    // Collinear edges that overlap also count as a crossing.
+    if o1.abs() <= eps && o2.abs() <= eps && o3.abs() <= eps && o4.abs() <= eps {
+        let axis_x = (p2.0 - p1.0).abs() >= (p2.1 - p1.1).abs();
+        let proj = |p: (f64, f64)| if axis_x { p.0 } else { p.1 };
+        let (a1, a2) = (proj(p1).min(proj(p2)), proj(p1).max(proj(p2)));
+        let (b1, b2) = (proj(p3).min(proj(p4)), proj(p3).max(proj(p4)));
+        return (a2.min(b2) - a1.max(b1)) > 1.0;
+    }
+    false
+}
+
 /// Place every node with a small force-directed layout, chosen by the backend.
-/// Connected nodes pull together and every pair pushes apart. The picture is
-/// centered around (420, 320) and scaled up when two nodes are too close.
-/// The result is deterministic, so the same graph always looks the same.
+/// Connected nodes pull together and every pair pushes apart. The weight only
+/// sets a soft rest length for each edge, so a heavy edge looks longer without
+/// fixing the exact length. After the forces, node positions are swapped while
+/// that removes crossings between edges. The result is deterministic, so the
+/// same graph always looks the same.
 fn layout(nodes: &[String], edges: &[GraphEdge]) -> HashMap<String, (i64, i64)> {
     const CENTER_X: f64 = 420.0;
     const CENTER_Y: f64 = 320.0;
     const MIN_GAP: f64 = 120.0;
-    const IDEAL: f64 = 150.0;
+    /// Repulsion size for the force between every pair of nodes.
+    const REPULSION: f64 = 62.0;
+    /// Rest length of an edge with weight 0, in layout pixels.
+    const BASE_EDGE_LEN: f64 = 80.0;
+    /// Extra rest length for each unit of weight. Heavy edges are longer.
+    const EDGE_LEN_PER_WEIGHT: f64 = 14.0;
+    /// Largest weight used for layout, so huge weights do not blow up the graph.
+    const MAX_LAYOUT_WEIGHT: i64 = 10;
+    /// Soft spring strength. It keeps the weight hint and leaves room for the
+    /// step animation that pulls nodes toward their parent.
+    const SPRING: f64 = 1.6;
+    /// Cost of one crossing between two edges.
+    const CROSSING_COST: f64 = 100.0;
+    /// Cost of an edge whose length is far from its rest length.
+    const LENGTH_COST: f64 = 9.0;
+    /// Number of different starts tried for the crossing cleanup.
+    const RESTARTS: usize = 3;
 
     let count = nodes.len();
     let index: HashMap<&str, usize> = nodes
@@ -120,83 +224,125 @@ fn layout(nodes: &[String], edges: &[GraphEdge]) -> HashMap<String, (i64, i64)> 
         .enumerate()
         .map(|(i, name)| (name.as_str(), i))
         .collect();
-
-    // Start on a circle, then let the forces move the nodes.
-    let mut pos: Vec<(f64, f64)> = (0..count)
-        .map(|i| {
-            let angle = 2.0 * std::f64::consts::PI * i as f64 / count as f64
-                - std::f64::consts::FRAC_PI_2;
-            (190.0 * angle.cos(), 190.0 * angle.sin())
+    let links: Vec<(usize, usize, f64)> = edges
+        .iter()
+        .filter_map(|edge| {
+            let a = *index.get(edge.source.as_str())?;
+            let b = *index.get(edge.target.as_str())?;
+            let weight = edge.weight.clamp(0, MAX_LAYOUT_WEIGHT) as f64;
+            let rest = BASE_EDGE_LEN + EDGE_LEN_PER_WEIGHT * weight;
+            Some((a, b, rest))
         })
         .collect();
+
     if count == 1 {
-        pos[0] = (0.0, 0.0);
+        let mut out = HashMap::new();
+        out.insert(nodes[0].clone(), (CENTER_X as i64, CENTER_Y as i64));
+        return out;
     }
 
-    let mut temperature = 90.0_f64;
-    for _ in 0..220 {
-        let mut disp = vec![(0.0_f64, 0.0_f64); count];
+    let mut best_pos: Option<Vec<(f64, f64)>> = None;
+    let mut best_cost = f64::INFINITY;
 
-        // Push every pair of nodes apart.
-        for i in 0..count {
-            for j in (i + 1)..count {
-                let mut dx = pos[i].0 - pos[j].0;
-                let mut dy = pos[i].1 - pos[j].1;
-                let mut d = (dx * dx + dy * dy).sqrt();
-                if d < 0.01 {
-                    dx = 1.0;
-                    dy = 0.5 * (j - i + 1) as f64;
-                    d = (dx * dx + dy * dy).sqrt();
+    for restart in 0..RESTARTS {
+        // Start on a circle, then let the forces move the nodes.
+        let offset = restart as f64 * 0.7;
+        let mut pos: Vec<(f64, f64)> = (0..count)
+            .map(|i| {
+                let angle = 2.0 * std::f64::consts::PI * i as f64 / count as f64
+                    - std::f64::consts::FRAC_PI_2
+                    + offset;
+                (190.0 * angle.cos(), 190.0 * angle.sin())
+            })
+            .collect();
+
+        let mut temperature = 90.0_f64;
+        for _ in 0..180 {
+            let mut disp = vec![(0.0_f64, 0.0_f64); count];
+
+            // Push every pair of nodes apart.
+            for i in 0..count {
+                for j in (i + 1)..count {
+                    let mut dx = pos[i].0 - pos[j].0;
+                    let mut dy = pos[i].1 - pos[j].1;
+                    let mut d = (dx * dx + dy * dy).sqrt();
+                    if d < 0.01 {
+                        dx = 1.0;
+                        dy = 0.5 * (j - i + 1) as f64;
+                        d = (dx * dx + dy * dy).sqrt();
+                    }
+                    let force = REPULSION * REPULSION / d;
+                    let ux = dx / d;
+                    let uy = dy / d;
+                    disp[i].0 += ux * force;
+                    disp[i].1 += uy * force;
+                    disp[j].0 -= ux * force;
+                    disp[j].1 -= uy * force;
                 }
-                let force = IDEAL * IDEAL / d;
+            }
+
+            // Each edge is a soft spring toward its weighted rest length.
+            for &(a, b, rest) in &links {
+                let dx = pos[a].0 - pos[b].0;
+                let dy = pos[a].1 - pos[b].1;
+                let d = (dx * dx + dy * dy).sqrt().max(0.01);
+                let force = (d - rest) * SPRING;
                 let ux = dx / d;
                 let uy = dy / d;
-                disp[i].0 += ux * force;
-                disp[i].1 += uy * force;
-                disp[j].0 -= ux * force;
-                disp[j].1 -= uy * force;
+                disp[a].0 -= ux * force;
+                disp[a].1 -= uy * force;
+                disp[b].0 += ux * force;
+                disp[b].1 += uy * force;
+            }
+
+            for i in 0..count {
+                let (dx, dy) = disp[i];
+                let len = (dx * dx + dy * dy).sqrt();
+                if len > 0.0 {
+                    let step = len.min(temperature);
+                    pos[i].0 += dx / len * step;
+                    pos[i].1 += dy / len * step;
+                }
+            }
+            temperature = (temperature * 0.96).max(1.0);
+        }
+
+        // Center the picture.
+        let mean_x = pos.iter().map(|p| p.0).sum::<f64>() / count as f64;
+        let mean_y = pos.iter().map(|p| p.1).sum::<f64>() / count as f64;
+        for p in pos.iter_mut() {
+            p.0 -= mean_x;
+            p.1 -= mean_y;
+        }
+
+        // Swap node positions while that lowers the cost, so fewer edges cross.
+        let mut cost = layout_cost(&pos, &links, CROSSING_COST, LENGTH_COST);
+        loop {
+            let mut changed = false;
+            for i in 0..count {
+                for j in (i + 1)..count {
+                    pos.swap(i, j);
+                    let next = layout_cost(&pos, &links, CROSSING_COST, LENGTH_COST);
+                    if next + 1e-9 < cost {
+                        cost = next;
+                        changed = true;
+                    } else {
+                        pos.swap(i, j);
+                    }
+                }
+            }
+            if !changed {
+                break;
             }
         }
 
-        // Pull the two ends of every edge together.
-        for edge in edges {
-            let (Some(&a), Some(&b)) = (
-                index.get(edge.source.as_str()),
-                index.get(edge.target.as_str()),
-            ) else {
-                continue;
-            };
-            let dx = pos[a].0 - pos[b].0;
-            let dy = pos[a].1 - pos[b].1;
-            let d = (dx * dx + dy * dy).sqrt().max(0.01);
-            let force = d * d / IDEAL;
-            let ux = dx / d;
-            let uy = dy / d;
-            disp[a].0 -= ux * force;
-            disp[a].1 -= uy * force;
-            disp[b].0 += ux * force;
-            disp[b].1 += uy * force;
+        if cost < best_cost {
+            best_cost = cost;
+            best_pos = Some(pos);
         }
-
-        for i in 0..count {
-            let (dx, dy) = disp[i];
-            let len = (dx * dx + dy * dy).sqrt();
-            if len > 0.0 {
-                let step = len.min(temperature);
-                pos[i].0 += dx / len * step;
-                pos[i].1 += dy / len * step;
-            }
-        }
-        temperature = (temperature * 0.96).max(1.0);
     }
 
-    // Center the picture.
-    let mean_x = pos.iter().map(|p| p.0).sum::<f64>() / count as f64;
-    let mean_y = pos.iter().map(|p| p.1).sum::<f64>() / count as f64;
-    for p in pos.iter_mut() {
-        p.0 -= mean_x;
-        p.1 -= mean_y;
-    }
+    let mut pos = best_pos.expect("layout has at least one restart");
 
     // Push the picture apart when two nodes are closer than MIN_GAP.
     let mut min_dist = f64::INFINITY;
@@ -206,7 +352,7 @@ fn layout(nodes: &[String], edges: &[GraphEdge]) -> HashMap<String, (i64, i64)> 
             min_dist = min_dist.min(d);
         }
     }
-    if count > 1 && min_dist < MIN_GAP && min_dist > 0.0 {
+    if min_dist < MIN_GAP && min_dist > 0.0 {
         let factor = (MIN_GAP / min_dist).min(2.5);
         for p in pos.iter_mut() {
             p.0 *= factor;
@@ -239,11 +385,29 @@ fn set_distance(vis: &mut Visualizer, id: &str, label: &str, distance: Option<i6
 }
 
 /// Build the full list of steps for Dijkstra's algorithm.
-pub fn generate(nodes: &[String], edges: &[GraphEdge], start: &str) -> StepList {
-    let input = json!({ "nodes": nodes, "edges": edges, "start": start });
+/// `positions` is optional: when given, these node positions replace the
+/// automatic layout (for example, the frontend's generated shapes).
+pub fn generate(
+    nodes: &[String],
+    edges: &[GraphEdge],
+    start: &str,
+    positions: Option<&HashMap<String, Position>>,
+) -> StepList {
+    let input = json!({
+        "nodes": nodes,
+        "edges": edges,
+        "start": start,
+        "positions": positions,
+    });
     let mut vis = Visualizer::new();
 
-    let base = layout(nodes, edges);
+    let base: HashMap<String, (i64, i64)> = match positions {
+        Some(given) => given
+            .iter()
+            .map(|(name, p)| (name.clone(), (p.x, p.y)))
+            .collect(),
+        None => layout(nodes, edges),
+    };
     let ids: HashMap<&str, String> = nodes
         .iter()
         .map(|name| {
@@ -258,7 +422,6 @@ pub fn generate(nodes: &[String], edges: &[GraphEdge], start: &str) -> StepList 
             (name.as_str(), (x as f64, y as f64))
         })
         .collect();
-
     for edge in edges {
         vis.add_weighted_edge(&ids[edge.source.as_str()], &ids[edge.target.as_str()], edge.weight);
     }
@@ -271,7 +434,7 @@ pub fn generate(nodes: &[String], edges: &[GraphEdge], start: &str) -> StepList 
     set_distance(&mut vis, &ids[start], start, Some(0));
     vis.set_status(&ids[start], NodeStatus::Active);
     vis.set_scale(&ids[start], CURRENT_SCALE);
-    vis.snapshot(format!("Start at {start} with distance 0"));
+    vis.snapshot(format!("Start at {start}. Its distance is 0."));
 
     let mut current: &str = start;
     loop {
@@ -300,7 +463,7 @@ pub fn generate(nodes: &[String], edges: &[GraphEdge], start: &str) -> StepList 
             vis.set_status(other_id, NodeStatus::Active);
             let candidate = current_dist + edge.weight;
             vis.snapshot(format!(
-                "Check edge {current} - {other} with weight {}: {current_dist} + {} = {candidate}",
+                "Check edge {current} - {other} (weight {}): path length {current_dist} + {} = {candidate}.",
                 edge.weight, edge.weight
             ));
 
@@ -310,11 +473,11 @@ pub fn generate(nodes: &[String], edges: &[GraphEdge], start: &str) -> StepList 
                 parent.insert(other, current);
                 set_distance(&mut vis, other_id, other, Some(candidate));
                 vis.snapshot(format!(
-                    "Distance to {other} becomes {candidate}; the best path so far goes from {current} to {other}"
+                    "New best distance to {other}: {candidate}. Best path so far: {current} to {other}."
                 ));
             } else {
                 vis.snapshot(format!(
-                    "Keep distance {} to {other}; {candidate} is not smaller",
+                    "No change. {other} keeps distance {}; {candidate} is not smaller.",
                     old.unwrap_or(candidate)
                 ));
             }
@@ -329,7 +492,7 @@ pub fn generate(nodes: &[String], edges: &[GraphEdge], start: &str) -> StepList 
         vis.set_status(current_id, NodeStatus::Sorted);
         vis.clear_scale(current_id);
         vis.snapshot(format!(
-            "Visit {current}; its shortest distance is {current_dist}"
+            "Visit {current}. Its shortest distance is {current_dist}."
         ));
 
         // Pick the unvisited reachable node with the smallest distance.
@@ -390,7 +553,7 @@ pub fn generate(nodes: &[String], edges: &[GraphEdge], start: &str) -> StepList 
         vis.set_status(next_id, NodeStatus::Active);
         vis.set_scale(next_id, CURRENT_SCALE);
         vis.snapshot(format!(
-            "Pick {next} with the smallest distance {next_dist}; the best path to {next} comes from {parent_of_next}"
+            "Pick {next} because it has the smallest distance: {next_dist}. The best path to {next} comes from {parent_of_next}."
         ));
         current = next;
     }
@@ -408,7 +571,10 @@ pub fn generate(nodes: &[String], edges: &[GraphEdge], start: &str) -> StepList 
         .filter(|name| !dist.contains_key(name.as_str()))
         .map(|name| name.as_str())
         .collect();
-    let mut message = format!("Done. Distances from {start}: {}", parts.join(", "));
+    let mut message = format!(
+        "Done. Shortest distances from {start}: {}.",
+        parts.join(", ")
+    );
     if !unreachable.is_empty() {
         message.push_str(&format!(" Unreachable: {}", unreachable.join(", ")));
     }

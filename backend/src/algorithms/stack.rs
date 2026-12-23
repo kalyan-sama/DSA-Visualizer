@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use crate::algorithms::{parse_input, Algorithm};
 use crate::error::ApiError;
 use crate::model::{NodeStatus, StepList};
-use crate::visualizer::Visualizer;
+use crate::visualizer::{format_count, format_value, Visualizer};
 
 const MAX_ITEMS: usize = 20;
 /// Vertical space between two stack items, in pixels.
@@ -87,9 +87,9 @@ pub fn generate(items: &[String], operation: Option<&StackOperation>) -> StepLis
         .collect();
     place(&mut vis, &ids);
     vis.snapshot(if items.is_empty() {
-        "Stack is empty"
+        "Stack is empty. Push a value to start.".to_string()
     } else {
-        "Stack ready"
+        format!("Stack ready with {} on it.", format_count(items.len()))
     });
 
     match operation {
@@ -99,31 +99,46 @@ pub fn generate(items: &[String], operation: Option<&StackOperation>) -> StepLis
             ids.push(id.clone());
             place(&mut vis, &ids);
             vis.set_status(&id, NodeStatus::Active);
-            vis.snapshot(format!("Pushing {value} to the top"));
+            vis.snapshot(format!(
+                "Pushing {} on top of the stack.",
+                format_value(value)
+            ));
             vis.set_status(&id, NodeStatus::Sorted);
-            vis.snapshot(format!("Pushed {value} to the top"));
+            vis.snapshot(format!(
+                "Pushed {}. It is now on top of the stack.",
+                format_value(value)
+            ));
         }
         Some(StackOperation::Pop) => {
             let top_id = ids.pop().expect("stack must not be empty");
             let value = items.last().expect("stack must not be empty");
             vis.set_status(&top_id, NodeStatus::Danger);
-            vis.snapshot(format!("Popping {value} from the top"));
+            vis.snapshot(format!(
+                "Popping {} from the top of the stack.",
+                format_value(value)
+            ));
             vis.remove_node(&top_id);
             place(&mut vis, &ids);
-            vis.snapshot(format!("Popped {value} from the top"));
+            vis.snapshot(format!(
+                "Popped {} from the stack.",
+                format_value(value)
+            ));
         }
         Some(StackOperation::Clear) => {
             if items.is_empty() {
-                vis.snapshot("Stack is already empty");
+                vis.snapshot("The stack is already empty.");
             } else {
                 for id in &ids {
                     vis.set_status(id, NodeStatus::Danger);
                 }
-                vis.snapshot("Clearing the stack");
+                vis.snapshot(format!(
+                    "Clearing all {} from the stack.",
+                    format_count(items.len())
+                ));
                 for id in &ids {
                     vis.remove_node(id);
                 }
-                vis.snapshot("Stack cleared");
+                vis.snapshot("Stack cleared.");
             }
         }
     }

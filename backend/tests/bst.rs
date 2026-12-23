@@ -31,10 +31,13 @@ fn insert_adds_node() {
 #[test]
 fn search_finds_and_misses() {
     let found = generate(&[50, 20, 60, 10], Some(&BstOperation::Search { value: 10 }));
-    assert!(found.steps.iter().any(|step| step.message == "Value 10 found in the tree"));
+    assert!(found.steps.iter().any(|step| step.message == "Found 10 in the tree."));
 
     let missing = generate(&[50, 20, 60], Some(&BstOperation::Search { value: 99 }));
-    assert!(missing.steps.iter().any(|step| step.message == "Value 99 not found in the tree"));
+    assert!(missing
+        .steps
+        .iter()
+        .any(|step| step.message == "Reached a missing child. 99 is not in the tree."));
 }
 
 #[test]

@@ -1,15 +1,10 @@
 import React, { useEffect, useState } from "react";
 import Popup from "./popup";
-import { ApiStep, NodeStatus, fetchSteps } from "../api/steps";
+import { ApiStep, fetchSteps } from "../api/steps";
+import { statusClass } from "../status";
+import StepMessage from "./StepMessage";
 
 const MAX_ARRAY_SIZE = 15;
-
-const NODE_CLASSES: Record<NodeStatus, string> = {
-  normal: "border-white",
-  active: "border-yellow-500 bg-yellow-900 text-yellow-100",
-  sorted: "border-green-500 bg-green-900 text-green-100",
-  danger: "border-red-500 bg-red-900 text-red-100",
-};
 
 const LinearSearchVisualizer: React.FC = () => {
   const [array, setArray] = useState<number[]>([]);
@@ -67,7 +62,7 @@ const LinearSearchVisualizer: React.FC = () => {
 
   const handleStart = async () => {
     if (keyInput === "") {
-      setKeyError("Please enter a Key");
+      setKeyError("Please enter a key");
       return;
     }
     const key = parseInt(keyInput);
@@ -84,7 +79,7 @@ const LinearSearchVisualizer: React.FC = () => {
       setKeyError(
         err instanceof Error
           ? err.message
-          : "Could not load steps. Is the backend running on port 8000?"
+          : "Could not load steps. Check your connection and try again."
       );
     }
   };
@@ -96,114 +91,165 @@ const LinearSearchVisualizer: React.FC = () => {
   const stepNode = (index: number) => steps[currentStep]?.nodes[index];
 
   return (
-    <div className="h-full bg-gray-900 text-gray-100 p-4">
-      <div className="container mx-auto max-w-5xl">
-        <h1 className="text-xl font-bold mb-8 text-center text-white">
-          Linear Search Visualizer
-        </h1>
+    <div className="vz-shell">
+      <aside className="vz-side">
+        <div className="vz-side-head">
+          <span className="eyebrow">Algorithm · Searching</span>
+          <h1 className="vz-title">Linear search</h1>
+          <p className="vz-sub">
+            Check each element from left to right until the key is found.
+          </p>
+        </div>
 
-        <div className="flex flex-wrap justify-center gap-2 mb-4">
+        <div className="control-group">
           <button
-            className="bg-purple-800 text-white font-semibold p-2 rounded hover:bg-purple-900 mb-3 mr-2"
+            type="button"
+            className="btn btn-outline btn-block"
             onClick={() => generateRandomArray(MAX_ARRAY_SIZE)}
           >
-            New Array
+            New array
           </button>
 
-          <div className="relative">
+          <div className="field">
+            <label className="side-label" htmlFor="linear-key">
+              Search key
+            </label>
             <input
+              id="linear-key"
               type="number"
               value={keyInput}
               onChange={handleKeyChange}
-              className={`p-2 border-2 rounded-lg text-white w-24 bg-gray-800 ${
-                keyError ? "border-red-500" : "border-white"
-              }`}
+              className={`input ${keyError ? "invalid" : ""}`}
               placeholder="Key"
             />
-            {keyError && (
-              <div className="absolute left-0 top-full mt-1 text-red-500 text-xs">
-                {keyError}
-              </div>
-            )}
+            {keyError && <p className="field-error">{keyError}</p>}
           </div>
 
           <button
-            className="bg-green-600 text-white font-semibold px-3 p-2 rounded hover:bg-green-700 mb-3 mr-2"
+            type="button"
+            className="btn btn-primary btn-block"
             onClick={() => void handleStart()}
-            disabled={hasSteps && !isFinished}
           >
-            Start
+            {hasSteps ? "Restart search" : "Start search"}
           </button>
+        </div>
 
-          <button
-            className="bg-purple-800 text-white font-semibold p-2 rounded hover:bg-purple-900 mb-3 mr-2"
-            onClick={handleNextStep}
-            disabled={!hasSteps || isFinished}
-          >
-            Next Step
-          </button>
+        <hr className="side-divider" />
 
+        <div className="control-group">
+          <span className="side-label">Playback</span>
           <button
-            className={`text-white font-semibold px-3 p-2 rounded mb-3 mr-2 ${
-              isAutoPlaying ? "bg-red-600" : "bg-yellow-600"
-            }`}
+            type="button"
+            className={`btn btn-block ${isAutoPlaying ? "btn-auto-on" : "btn-outline"}`}
             onClick={() => setIsAutoPlaying(!isAutoPlaying)}
             disabled={!hasSteps || isFinished}
           >
-            {isAutoPlaying ? "Pause" : "Auto"}
+            {isAutoPlaying ? "Pause" : "Auto play"}
           </button>
-
           <button
-            onClick={() => setIsPopupOpen(true)}
-            className="py-2 bg-blue-600 px-2 text-white font-semibold rounded mb-3"
+            type="button"
+            className="btn btn-outline btn-block"
+            onClick={handleNextStep}
+            disabled={!hasSteps || isFinished}
           >
-            Open Explanation & Code
+            Next step
           </button>
-          {isPopupOpen && (
-            <Popup
-              codeFileName={"utils/linear search/linear_search.py"}
-              explanationFileName={"utils/linear search/linear_search.html"}
-              onClose={() => setIsPopupOpen(false)}
-            />
-          )}
+          <p className="side-hint">
+            Start search builds the steps. Then use Auto play, or click Next
+            step to move one step at a time.
+          </p>
         </div>
 
-        <div className="mb-2 bg-gray-800 p-6 rounded-lg">
-          <div className="flex justify-center space-x-2 mb-8">
-            {array.map((value, index) => {
-              const status = stepNode(index)?.status ?? "normal";
-              return (
-                <div
-                  key={index}
-                  className="relative w-12 flex flex-col items-center"
-                >
-                  <div
-                    className={`w-12 h-12 border-2 flex items-center justify-center text-lg font-semibold rounded-lg ${NODE_CLASSES[status]}`}
-                  >
-                    {value}
-                  </div>
-                  <div className="text-xs text-gray-400 mt-1">{index}</div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <button
+          type="button"
+          className="btn btn-ghost btn-block"
+          onClick={() => setIsPopupOpen(true)}
+        >
+          Explanation &amp; code
+        </button>
+      </aside>
 
-        <div className="bg-gray-800 p-3 rounded-lg">
-          <h2 className="text-xl font-semibold mb-2 underline">
-            Search Steps:
-          </h2>
-          <div>
-            <p>
-              <strong>Key:</strong>{" "}
-              {keyInput !== "" ? keyInput : "Not set"}
-            </p>
+      <section className="vz-stage plain">
+        <div className="stage-wrap">
+          <div className="stage-center">
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 18,
+                width: "100%",
+              }}
+            >
+              <div className="array-view">
+                {array.map((value, index) => {
+                  const status = stepNode(index)?.status ?? "normal";
+                  return (
+                    <div key={index} className="array-item">
+                      <div
+                        className={`cell array-cell ${statusClass[status]}`}
+                      >
+                        {value}
+                      </div>
+                      <div className="array-index">{index}</div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="legend">
+                <span className="legend-item">
+                  <span className="legend-dot dot-normal" /> Normal
+                </span>
+                <span className="legend-item">
+                  <span className="legend-dot dot-active" /> Checking
+                </span>
+                <span className="legend-item">
+                  <span className="legend-dot dot-sorted" /> Found
+                </span>
+                <span className="legend-item">
+                  <span className="legend-dot dot-danger" /> Not found
+                </span>
+              </div>
+            </div>
           </div>
-          <div className={`mb-2 text-lg ${!hasSteps ? "hidden" : ""}`}>
-            <strong>Step-{currentStep + 1}:</strong> {message}
+
+          <div className="stage-footer">
+            <div className="step-panel">
+              <div className="step-panel-head">
+                <span className="step-panel-title">Search steps</span>
+                <span className="step-count">
+                  {hasSteps
+                    ? `Step ${currentStep + 1} of ${steps.length}`
+                    : "Not started"}
+                </span>
+              </div>
+              <p className="step-msg">
+                <StepMessage
+                  text={
+                    hasSteps ? message : "Enter a key and press Start search."
+                  }
+                />
+              </p>
+              <div className="chip-row">
+                <span className="chip">
+                  Key <b>{keyInput !== "" ? keyInput : "not set"}</b>
+                </span>
+                <span className="chip">
+                  Size <b>{array.length}</b>
+                </span>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
+
+      {isPopupOpen && (
+        <Popup
+          codeFileName={"utils/linear search/linear_search.py"}
+          explanationFileName={"utils/linear search/linear_search.html"}
+          onClose={() => setIsPopupOpen(false)}
+        />
+      )}
     </div>
   );
 };

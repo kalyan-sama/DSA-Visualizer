@@ -1,10 +1,12 @@
-// Shared types and client for the Rust backend step API.
+// Shared types and client for the visualizer step API.
 // The shapes match backend/src/model.rs.
 
 export interface Cell {
   value: number;
   label?: string;
   highlight: boolean;
+  selected?: boolean;
+  consumed?: boolean;
 }
 
 export type NodeStatus = "normal" | "sorted" | "active" | "danger";

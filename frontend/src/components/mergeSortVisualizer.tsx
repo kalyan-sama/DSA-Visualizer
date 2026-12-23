@@ -13,18 +13,21 @@ import ReactFlow, {
 import "reactflow/dist/style.css";
 import Popup from "./popup";
 import { apiBaseUrl } from "../api/steps";
+import StepMessage from "./StepMessage";
 
 const MAX_ARRAY_SIZE = 10;
-const STEP_DELAY_MS = 1000;
+const STEP_DELAY_MS = 750;
 
-// ---- Types that match the JSON from the Rust backend (backend/src/model.rs) ----
+// ---- Types that match the JSON from the step API ----
 
 interface Cell {
   value: number;
   highlight: boolean;
+  selected?: boolean;
+  consumed?: boolean;
 }
 
-type NodeStatus = "normal" | "sorted";
+type NodeStatus = "normal" | "sorted" | "active" | "danger";
 
 interface ApiNode {
   id: string;
@@ -38,6 +41,7 @@ interface ApiEdge {
   id: string;
   source: string;
   target: string;
+  status: NodeStatus;
 }
 
 interface ApiStep {
@@ -64,23 +68,29 @@ type CustomNode = Node<CustomNodeData>;
 const nodeTypes = {
   renderArray: ({ data }: { data: CustomNodeData }) => {
     const sorted = data.status === "sorted";
-    const cellClass = sorted
-      ? "border-green-500 bg-green-900"
-      : "border-white";
 
     return (
-      <div className="flex rounded">
+      <div className="merge-node">
         <Handle type="source" position={Position.Bottom} id="sourceHandle" />
-        {data.cells.map((cell, index) => (
-          <div
-            key={index}
-            className={`text-white text-center rounded border-2 p-3 ${
-              cell?.highlight ? "border-yellow-500 bg-yellow-900" : cellClass
-            }`}
-          >
-            {cell ? cell.value : ""}
-          </div>
-        ))}
+        {data.cells.map((cell, index) => {
+          const cls = cell?.selected
+            ? "st-picked"
+            : cell?.highlight
+            ? "st-active"
+            : cell?.consumed
+            ? "st-consumed"
+            : sorted
+            ? "st-sorted"
+            : "st-normal";
+          return (
+            <div
+              key={`${index}-${cell ? cell.value : "empty"}`}
+              className={`cell merge-cell ${cls}`}
+            >
+              {cell ? cell.value : ""}
+            </div>
+          );
+        })}
         <Handle type="target" position={Position.Top} id="targetHandle" />
       </div>
     );
@@ -129,7 +139,7 @@ function MergeSortVisualizer() {
       setError(
         err instanceof Error
           ? err.message
-          : "Could not load steps. Is the backend running on port 8000?"
+          : "Could not load steps. Check your connection and try again."
       );
     } finally {
       setIsLoading(false);
@@ -160,6 +170,7 @@ function MergeSortVisualizer() {
       source: edge.source,
       target: edge.target,
       type: "step",
+      className: `merge-edge edge-${edge.status}`,
     }));
     setNodes(flowNodes);
     setEdges(flowEdges);
@@ -196,29 +207,53 @@ function MergeSortVisualizer() {
   const message = steps[currentStep]?.message ?? "";
 
   return (
-    <div className="flex w-full h-screen">
-      <div className="w-1/4 p-4">
-        <h1 className="text-xl font-bold mb-8 text-center text-white">
-          Merge Sort Visualizer
-        </h1>
-        <div className="controls flex flex-col">
+    <div className="vz-shell">
+      <aside className="vz-side">
+        <div className="vz-side-head">
+          <span className="eyebrow">Algorithm · Sorting</span>
+          <h1 className="vz-title">Merge sort</h1>
+          <p className="vz-sub">
+            Split the array in half, sort each half, then merge them back in
+            order.
+          </p>
+        </div>
+
+        <div className="control-group">
+          <span className="side-label">Array</span>
           <button
-            className="flex-1 bg-purple-800 text-white font-semibold p-2 rounded hover:bg-purple-900 mb-3 mt-3"
+            type="button"
+            className="btn btn-outline btn-block"
             onClick={() => setArray(generateRandomArray(MAX_ARRAY_SIZE))}
-            disabled={isLoading}
+            disabled={isLoading || isAutoMode}
           >
-            Generate New Array
+            New random array
           </button>
-          <div className="flex flex-row gap-2">
+        </div>
+
+        <hr className="side-divider" />
+
+        <div className="control-group">
+          <span className="side-label">Playback</span>
+          <button
+            type="button"
+            className={`btn btn-block ${isAutoMode ? "btn-auto-on" : "btn-primary"}`}
+            onClick={() => setIsAutoMode((prev) => !prev)}
+            disabled={steps.length <= 1 || isLoading}
+          >
+            {isAutoMode ? "Pause" : "Auto play"}
+          </button>
+          <div className="btn-row">
             <button
-              className="flex-1 bg-blue-600 text-white font-semibold p-2 rounded hover:bg-blue-700 mb-3 "
+              type="button"
+              className="btn btn-outline"
               onClick={onPreviousStep}
               disabled={currentStep === 0 || isAutoMode || isLoading}
             >
-              Previous Step
+              Previous step
             </button>
             <button
-              className="flex-1 bg-green-600 text-white font-semibold p-2 rounded hover:bg-green-700 mb-3 "
+              type="button"
+              className="btn btn-outline"
               onClick={onNextStep}
               disabled={
                 steps.length === 0 ||
@@ -227,67 +262,89 @@ function MergeSortVisualizer() {
                 isLoading
               }
             >
-              Next Step
+              Next step
             </button>
           </div>
-          <button
-            className={`flex-1 text-white font-semibold p-2 rounded mb-2 ${
-              isAutoMode ? "bg-red-600" : "bg-yellow-600"
-            }`}
-            onClick={() => setIsAutoMode((prev) => !prev)}
-            disabled={steps.length <= 1 || isLoading}
-          >
-            {isAutoMode ? "Pause" : "Auto"}
-          </button>
+          <p className="side-hint">
+            Auto play runs every step for you. Or move one step at a time with
+            Previous step and Next step.
+          </p>
+        </div>
 
-          <button
-            onClick={() => setIsPopupOpen(true)}
-            className="flex-1 max-w-md mt-2 py-2 bg-blue-600 text-white font-semibold rounded mb-4"
-          >
-            Open Explanation & Code
-          </button>
-          {isPopupOpen && (
-            <Popup
-              codeFileName={"utils/merge sort/merge_sort.py"}
-              explanationFileName={"utils/merge sort/merge_sort.html"}
-              onClose={() => setIsPopupOpen(false)}
-            />
-          )}
-        </div>
-        <div className="mt-4">
-          <h3 className="text-xl underline font-bold">Sorting Steps:</h3>
-          {isLoading && <p>Computing steps on the server...</p>}
-          {error && (
-            <p className="text-red-400 mt-2">
-              {error}
-              <br />
-              Start the backend with <code>cargo run</code> in the{" "}
-              <code>backend</code> folder.
-            </p>
-          )}
-          {!isLoading && !error && (
-            <p>
-              Step {steps.length > 0 ? currentStep + 1 : 0} of {steps.length}:{" "}
-              {message}
-            </p>
-          )}
-        </div>
-      </div>
-      <div className="w-3/4 h-full border-2">
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          nodeTypes={nodeTypes}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onInit={onInit}
-          nodesDraggable={false}
-          fitView
+        <button
+          type="button"
+          className="btn btn-ghost btn-block"
+          onClick={() => setIsPopupOpen(true)}
         >
-          <Background />
-          <Controls showInteractive={false}></Controls>
-        </ReactFlow>
-      </div>
+          Explanation &amp; code
+        </button>
+
+        {isLoading && (
+          <div className="alert" style={{ borderColor: "#3d3a39", background: "rgba(26,26,26,0.7)", color: "var(--body)" }}>
+            Building the steps...
+          </div>
+        )}
+
+        {error && (
+          <div className="alert" role="alert">
+            {error}
+          </div>
+        )}
+      </aside>
+
+      <section className="vz-stage no-scroll">
+        <div className="stage-flow">
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onInit={onInit}
+            nodesDraggable={false}
+            fitView
+          >
+            <Background color="#262322" gap={22} />
+            <Controls showInteractive={false}></Controls>
+          </ReactFlow>
+        </div>
+
+        <div className="stage-footer">
+          <div className="step-panel">
+            <div className="step-panel-head">
+              <span className="step-panel-title">Sorting steps</span>
+              <span className="step-count">
+                Step {steps.length > 0 ? currentStep + 1 : 0} of {steps.length}
+              </span>
+            </div>
+            <p className="step-msg">
+              <StepMessage text={message || "No step yet."} />
+            </p>
+            <div className="legend merge-legend">
+              <span className="legend-item">
+                <span className="legend-dot dot-normal" /> Normal
+              </span>
+              <span className="legend-item">
+                <span className="legend-dot dot-active" /> Comparing
+              </span>
+              <span className="legend-item">
+                <span className="legend-dot dot-picked" /> Taking value
+              </span>
+              <span className="legend-item">
+                <span className="legend-dot dot-sorted" /> Sorted
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {isPopupOpen && (
+        <Popup
+          codeFileName={"utils/merge sort/merge_sort.py"}
+          explanationFileName={"utils/merge sort/merge_sort.html"}
+          onClose={() => setIsPopupOpen(false)}
+        />
+      )}
     </div>
   );
 }

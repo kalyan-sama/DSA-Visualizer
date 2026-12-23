@@ -1,17 +1,18 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Popup from "./popup";
-import { ApiStep, NodeStatus, fetchSteps } from "../api/steps";
+import { ApiStep, fetchSteps } from "../api/steps";
+import StepMessage from "./StepMessage";
 
 type QueueOperation =
   | { type: "enqueue"; value: string }
   | { type: "dequeue" }
   | { type: "clear" };
 
-const STATUS_CLASSES: Record<NodeStatus, string> = {
-  normal: "border-white",
-  active: "border-yellow-400 bg-yellow-900",
-  sorted: "border-green-500 bg-green-900",
-  danger: "border-red-500 bg-red-900",
+type QueueAnim = {
+  kind: "enqueue" | "dequeue" | "clear";
+  value: string;
+  prev: string[];
+  message: string;
 };
 
 function nodeText(node: ApiStep["nodes"][number]): string {
@@ -26,6 +27,14 @@ const QueueVisualizer: React.FC = () => {
   const [error, setError] = useState<string>("");
   const [inputError, setInputError] = useState<string>("");
   const [isPopupOpen, setIsPopupOpen] = useState(false);
+  const [anim, setAnim] = useState<QueueAnim | null>(null);
+  const animTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (animTimer.current !== null) window.clearTimeout(animTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (error) {
@@ -49,8 +58,62 @@ const QueueVisualizer: React.FC = () => {
         .map(nodeText)
     : [];
 
+  // One entry per item, from front to rear. During an operation the previous
+  // items are shown with an animation class for the cell that moves.
+  const view: { key: string; value: string; cls: string; delay?: number }[] = anim
+    ? anim.kind === "enqueue"
+      ? [
+          ...anim.prev.map((value, i) => ({
+            key: `anim-enqueue-${i}-${value}`,
+            value,
+            cls: "st-normal",
+          })),
+          { key: "anim-new", value: anim.value, cls: "st-sorted queue-enter" },
+        ]
+      : anim.kind === "clear"
+      ? anim.prev.map((value, i) => ({
+          key: `anim-clear-${i}-${value}`,
+          value,
+          cls: "st-danger queue-clear",
+          delay: i * 70,
+        }))
+      : anim.prev.map((value, i) => ({
+          key: `anim-dequeue-${i}-${value}`,
+          value,
+          cls: i === 0 ? "st-danger queue-exit" : "st-normal",
+        }))
+    : step
+    ? [...step.nodes]
+        .sort((a, b) => a.x - b.x)
+        .map((node) => ({ key: node.id, value: nodeText(node), cls: "st-normal" }))
+    : [];
+
+  const displayItems = view.map((item) => item.value);
+
+  const startAnim = (next: QueueAnim) => {
+    if (animTimer.current !== null) window.clearTimeout(animTimer.current);
+    setAnim(next);
+    const duration =
+      next.kind === "clear" ? 750 + Math.min(next.prev.length, 8) * 70 : 900;
+    animTimer.current = window.setTimeout(() => {
+      setAnim(null);
+      animTimer.current = null;
+    }, duration);
+  };
+
+  const stopAnim = () => {
+    if (animTimer.current !== null) {
+      window.clearTimeout(animTimer.current);
+      animTimer.current = null;
+    }
+    setAnim(null);
+  };
+
   const loadSteps = useCallback(
-    async (currentItems: string[], operation: QueueOperation | null) => {
+    async (
+      currentItems: string[],
+      operation: QueueOperation | null
+    ): Promise<ApiStep[] | null> => {
       setError("");
       try {
         const newSteps = await fetchSteps("queue", {
@@ -58,14 +121,14 @@ const QueueVisualizer: React.FC = () => {
           operation,
         });
         setSteps(newSteps);
-        return true;
+        return newSteps;
       } catch (err) {
         setError(
           err instanceof Error
             ? err.message
-            : "Could not load steps. Is the backend running on port 8000?"
+            : "Could not load steps. Check your connection and try again."
         );
-        return false;
+        return null;
       }
     },
     []
@@ -80,10 +143,19 @@ const QueueVisualizer: React.FC = () => {
       setInputError("Enter element to enqueue");
       return;
     }
-    const ok = await loadSteps(queue, { type: "enqueue", value: element });
-    if (ok) {
+    const prev = queue;
+    const newSteps = await loadSteps(prev, { type: "enqueue", value: element });
+    if (newSteps) {
       setInputValue("");
       setInputError("");
+      startAnim({
+        kind: "enqueue",
+        value: element,
+        prev,
+        message:
+          newSteps[newSteps.length - 2]?.message ??
+          `Enqueuing ${element} at the rear`,
+      });
     }
   };
 
@@ -92,126 +164,205 @@ const QueueVisualizer: React.FC = () => {
       setError("Queue is empty!!");
       return;
     }
-    await loadSteps(queue, { type: "dequeue" });
+    const prev = queue;
+    const frontItem = prev[0];
+    const newSteps = await loadSteps(prev, { type: "dequeue" });
+    if (newSteps) {
+      startAnim({
+        kind: "dequeue",
+        value: frontItem,
+        prev,
+        message:
+          newSteps[newSteps.length - 2]?.message ??
+          `Dequeuing ${frontItem} from the front`,
+      });
+    }
   };
 
   const clearQueue = async () => {
-    await loadSteps(queue, { type: "clear" });
+    const prev = queue;
+    if (prev.length === 0) {
+      stopAnim();
+      await loadSteps(prev, { type: "clear" });
+      return;
+    }
+    stopAnim();
+    const newSteps = await loadSteps(prev, { type: "clear" });
+    if (newSteps) {
+      startAnim({
+        kind: "clear",
+        value: "",
+        prev,
+        message:
+          newSteps[newSteps.length - 2]?.message ??
+          `Clearing all ${prev.length} items from the queue.`,
+      });
+    }
   };
 
-  const front = () => queue[0] || "Queue is empty";
-  const rear = () => queue[queue.length - 1] || "Queue is empty";
+  const front = displayItems[0];
+  const rear = displayItems[displayItems.length - 1];
 
   return (
-    <div className="w-full p-8 mx-auto bg-gray-800 rounded-lg shadow-lg">
-      <h1 className="text-2xl text-white font-bold mb-6 text-center">
-        Queue Visualizer
-      </h1>
-      <div className="max-w-md mx-auto">
-        <input
-          type="text"
-          className={`w-full mb-2 p-2 border-2 rounded mb-1 text-black bg-gray-100 ${
-            inputError ? "border-red-500" : ""
-          }`}
-          placeholder="Enter a value to enqueue..."
-          maxLength={5}
-          value={inputValue}
-          onChange={(e) => setInputValue(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && void enqueue(inputValue)}
-        />
-        {inputError && (
-          <p className="text-red-500 text-sm mb-2">{inputError}</p>
-        )}
-        <div className="flex flex-col mb-6">
-          <div className="flex flex-row space-x-2 mb-2">
+    <div className="vz-shell">
+      <aside className="vz-side">
+        <div className="vz-side-head">
+          <span className="eyebrow">Data Structure</span>
+          <h1 className="vz-title">Queue</h1>
+          <p className="vz-sub">
+            First in, first out. Enqueue adds at the rear. Dequeue removes at
+            the front.
+          </p>
+        </div>
+
+        <div className="control-group">
+          <label className="side-label" htmlFor="queue-input">
+            Enqueue value
+          </label>
+          <input
+            id="queue-input"
+            type="text"
+            className={`input ${inputError ? "invalid" : ""}`}
+            placeholder="Enter a value to enqueue..."
+            maxLength={5}
+            value={inputValue}
+            onChange={(e) => setInputValue(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && void enqueue(inputValue)}
+          />
+          {inputError && <p className="field-error">{inputError}</p>}
+          <button
+            type="button"
+            className="btn btn-primary btn-block"
+            onClick={() => void enqueue(inputValue)}
+          >
+            Enqueue
+          </button>
+          <div className="btn-row">
             <button
-              className="flex-1 bg-purple-600 text-white font-semibold p-2 rounded hover:bg-purple-700"
-              onClick={() => void enqueue(inputValue)}
-            >
-              Enqueue
-            </button>
-            <button
-              className="flex-1 bg-red-600 text-white font-semibold p-2 rounded hover:bg-red-700"
+              type="button"
+              className="btn btn-outline"
               onClick={() => void dequeue()}
             >
               Dequeue
             </button>
             <button
-              className="flex-1 bg-yellow-600 text-white font-semibold p-2 rounded hover:bg-yellow-700"
+              type="button"
+              className="btn btn-outline"
               onClick={() => void clearQueue()}
             >
-              Clear Queue
+              Clear
             </button>
           </div>
           <button
+            type="button"
+            className="btn btn-ghost btn-block"
             onClick={() => setIsPopupOpen(true)}
-            className="flex-1 max-w-md py-2 bg-blue-600 text-white font-semibold rounded "
           >
-            Open Explanation & Code
+            Explanation &amp; code
           </button>
-          {isPopupOpen && (
-            <Popup
-              codeFileName={"utils/queue/queue.py"}
-              explanationFileName={"utils/queue/queue.html"}
-              onClose={() => setIsPopupOpen(false)}
-            />
-          )}
+        </div>
+
+        <hr className="side-divider" />
+
+        <div className="metric-row cols-3">
+          <div className="metric">
+            <div className="metric-label">Front</div>
+            <div className={`metric-value ${front ? "" : "empty"}`}>
+              {front ?? "Empty"}
+            </div>
+          </div>
+          <div className="metric">
+            <div className="metric-label">Rear</div>
+            <div className={`metric-value ${rear ? "" : "empty"}`}>
+              {rear ?? "Empty"}
+            </div>
+          </div>
+          <div className="metric">
+            <div className="metric-label">Length</div>
+            <div className="metric-value">{displayItems.length}</div>
+          </div>
         </div>
 
         {error && (
-          <div
-            className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-4"
-            role="alert"
-          >
-            <span className="block sm:inline">{error}</span>
+          <div className="alert" role="alert">
+            {error}
           </div>
         )}
-      </div>
+      </aside>
 
-      <div className="bg-gray-700 p-4 rounded-lg">
-        <p className="mb-4 text-lg font-semibold text-white">
-          Front Element: <span className="text-yellow-400 mr-6">{front()}</span>
-          Rear Element: <span className="text-yellow-400 mr-6">{rear()}</span>
-          Queue Length:{" "}
-          <span className="text-yellow-400 mr-6">
-            {queue.length || "Queue is empty"}
-          </span>
-        </p>
-        <div className="flex justify-between items-center mb-2"></div>
-
-        <div className="flex flex-row items-center">
-          {queue.length != 0 && (
-            <div className="mr-1 text-green-400">Enqueue ➔</div>
-          )}
-          {step &&
-            [...step.nodes]
-              .sort((a, b) => a.x - b.x)
-              .map((node, i, nodes) => (
-                <div key={node.id} className="flex flex-col items-center mr-1">
-                  <div
-                    className={`border-2 text-center rounded p-3 text-white ${
-                      STATUS_CLASSES[node.status]
-                    }`}
-                  >
-                    {nodeText(node)}
-                  </div>
-                  <div className="h-4 mt-1 text-xs font-bold text-cyan-400 whitespace-nowrap">
-                    {i === 0 && nodes.length === 1
-                      ? "Front / Rear"
-                      : i === 0
-                      ? "Front"
-                      : i === nodes.length - 1
-                      ? "Rear"
-                      : ""}
-                  </div>
+      <section className="vz-stage plain">
+        <div className="stage-wrap">
+          <div className="stage-center">
+            {view.length > 0 ? (
+              <div className="queue-view">
+                <span className="queue-hint">ENQUEUE →</span>
+                <div className="queue-track">
+                  {view.map((item, i, all) => (
+                    <div className="queue-item" key={item.key}>
+                      <div
+                        className={`cell queue-cell ${item.cls}`}
+                        style={
+                          item.delay
+                            ? { animationDelay: `${item.delay}ms` }
+                            : undefined
+                        }
+                      >
+                        {item.value}
+                      </div>
+                      <div className="queue-tag">
+                        {i === 0 && all.length === 1
+                          ? "Front / Rear"
+                          : i === 0
+                          ? "Front"
+                          : i === all.length - 1
+                          ? "Rear"
+                          : ""}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-          {queue.length != 0 && (
-            <div className="ml-1 text-red-400">➔ Dequeue</div>
-          )}
+                <span className="queue-hint">→ DEQUEUE</span>
+              </div>
+            ) : (
+              <div className="empty-state">
+                Queue is empty. Enqueue a value to begin.
+              </div>
+            )}
+          </div>
+
+          <div className="stage-footer">
+            <div className="step-panel">
+              <div className="step-panel-head">
+                <span className="step-panel-title">Current step</span>
+                <span className="step-count">
+                  {displayItems.length > 0
+                    ? `${displayItems.length} item${displayItems.length === 1 ? "" : "s"}`
+                    : "Idle"}
+                </span>
+              </div>
+              <p className="step-msg">
+                <StepMessage
+                  text={
+                    anim
+                      ? anim.message
+                      : step && displayItems.length > 0
+                      ? step.message
+                      : "No step yet. Enqueue a value to start."
+                  }
+                />
+              </p>
+            </div>
+          </div>
         </div>
-        {step && <p className="mt-3 text-sm text-gray-300">{step.message}</p>}
-      </div>
+      </section>
+
+      {isPopupOpen && (
+        <Popup
+          codeFileName={"utils/queue/queue.py"}
+          explanationFileName={"utils/queue/queue.html"}
+          onClose={() => setIsPopupOpen(false)}
+        />
+      )}
     </div>
   );
 };

@@ -223,16 +223,18 @@ fn run_insert(vis: &mut Visualizer, root: &mut Option<Box<TreeNode>>, value: i64
         }));
         draw(vis, new_root.as_deref().unwrap());
         vis.set_status(&id, NodeStatus::Active);
-        vis.snapshot(format!("Inserting: Starting at the root node {value}"));
+        vis.snapshot(format!(
+            "Insert {value}: the tree is empty, so {value} becomes the root."
+        ));
         vis.set_status(&id, NodeStatus::Sorted);
-        vis.snapshot(format!("Inserting {value} as the root of the tree"));
+        vis.snapshot(format!("{value} is now the root of the tree."));
         vis.reset_statuses();
-        vis.snapshot("Insertion complete");
+        vis.snapshot(format!("Insertion complete. {value} is in the tree."));
         *root = new_root;
         return;
     }
 
-    vis.snapshot(format!("Inserting {value} into the tree"));
+    vis.snapshot(format!("Insert {value}: find its place in the tree."));
 
     // Traverse on an immutable borrow to collect the path and the result.
     let mut path: Vec<(String, i64)> = Vec::new();
@@ -270,18 +272,26 @@ fn run_insert(vis: &mut Visualizer, root: &mut Option<Box<TreeNode>>, value: i64
     for (i, (id, node_value)) in path.iter().enumerate() {
         vis.set_status(id, NodeStatus::Active);
         if i > 0 {
+            let parent_value = path[i - 1].1;
+            let (word, dir) = if value < parent_value {
+                ("smaller", "left")
+            } else {
+                ("larger", "right")
+            };
             vis.set_edge_status(&path[i - 1].0, id, NodeStatus::Active);
-            vis.snapshot(format!("Inserting: Comparing {value} with {node_value}"));
+            vis.snapshot(format!(
+                "{value} is {word} than {parent_value}, so go {dir} to {node_value}."
+            ));
         } else {
             vis.snapshot(format!(
-                "Inserting: Starting at the root node {node_value}"
+                "Insert {value}: start at the root, node {node_value}."
             ));
         }
     }
 
     if exists {
         vis.snapshot(format!(
-            "Input Value {value} already exists in the tree"
+            "{value} is already in the tree. Nothing to insert."
         ));
     } else if let Some((parent_id, parent_value, go_left)) = parent {
         let new_id = vis.add_value_node(value, 0, 0);
@@ -305,21 +315,23 @@ fn run_insert(vis: &mut Visualizer, root: &mut Option<Box<TreeNode>>, value: i64
         vis.set_edge_status(&parent_id, &new_id, NodeStatus::Sorted);
         let side = if go_left { "left" } else { "right" };
         vis.snapshot(format!(
-            "Inserting {value} as {side} child of {parent_value}"
+            "{value} becomes the {side} child of {parent_value}."
         ));
     }
 
     vis.reset_statuses();
-    vis.snapshot("Insertion complete");
+    vis.snapshot(format!("Insertion complete. {value} is in the tree."));
 }
 
 fn run_search(vis: &mut Visualizer, root: Option<&TreeNode>, value: i64) {
-    vis.snapshot(format!("Searching for {value} in the tree"));
+    vis.snapshot(format!("Search {value}: start at the root."));
 
     let Some(root) = root else {
-        vis.snapshot(format!("Value {value} not found in the tree"));
+        vis.snapshot(format!(
+            "The tree is empty, so {value} is not in the tree."
+        ));
         vis.reset_statuses();
-        vis.snapshot("Search complete");
+        vis.snapshot("Search complete. Nothing was found.");
         return;
     };
 
@@ -342,33 +354,45 @@ fn run_search(vis: &mut Visualizer, root: Option<&TreeNode>, value: i64) {
     for (i, (id, node_value)) in path.iter().enumerate() {
         vis.set_status(id, NodeStatus::Active);
         if i > 0 {
+            let parent_value = path[i - 1].1;
+            let (word, dir) = if value < parent_value {
+                ("smaller", "left")
+            } else {
+                ("larger", "right")
+            };
             vis.set_edge_status(&path[i - 1].0, id, NodeStatus::Active);
-            vis.snapshot(format!("Searching: Comparing {value} with {node_value}"));
+            vis.snapshot(format!(
+                "{value} is {word} than {parent_value}, so go {dir} to {node_value}."
+            ));
         } else {
             vis.snapshot(format!(
-                "Searching: Starting search at the root node {node_value}"
+                "Search {value}: start at the root, node {node_value}."
             ));
         }
     }
 
     if found {
         vis.set_status(&path.last().unwrap().0, NodeStatus::Sorted);
-        vis.snapshot(format!("Value {value} found in the tree"));
+        vis.snapshot(format!("Found {value} in the tree."));
     } else {
-        vis.snapshot(format!("Value {value} not found in the tree"));
+        vis.snapshot(format!(
+            "Reached a missing child. {value} is not in the tree."
+        ));
     }
 
     vis.reset_statuses();
-    vis.snapshot("Search complete");
+    vis.snapshot("Search complete.");
 }
 
 fn run_delete(vis: &mut Visualizer, root: &mut Option<Box<TreeNode>>, value: i64) {
-    vis.snapshot(format!("Deleting {value} from the tree"));
+    vis.snapshot(format!("Delete {value}: find the node first."));
 
     if root.is_none() {
-        vis.snapshot(format!("Value {value} not found in the tree"));
+        vis.snapshot(format!(
+            "The tree is empty, so {value} is not in the tree."
+        ));
         vis.reset_statuses();
-        vis.snapshot("Deletion complete");
+        vis.snapshot("Deletion complete. Nothing was removed.");
         return;
     }
 
@@ -394,17 +418,29 @@ fn run_delete(vis: &mut Visualizer, root: &mut Option<Box<TreeNode>>, value: i64
     for (i, (id, node_value)) in path.iter().enumerate() {
         vis.set_status(id, NodeStatus::Active);
         if i > 0 {
+            let parent_value = path[i - 1].1;
+            let (word, dir) = if value < parent_value {
+                ("smaller", "left")
+            } else {
+                ("larger", "right")
+            };
             vis.set_edge_status(&path[i - 1].0, id, NodeStatus::Active);
+            vis.snapshot(format!(
+                "{value} is {word} than {parent_value}, so go {dir} to {node_value}."
+            ));
+        } else {
+            vis.snapshot(format!(
+                "Delete {value}: start at the root, node {node_value}."
+            ));
         }
-        vis.snapshot(format!(
-            "Deleting: Searching for {value}: Comparing with {node_value}"
-        ));
     }
 
     if !found {
-        vis.snapshot(format!("Value {value} not found in the tree"));
+        vis.snapshot(format!(
+            "Reached a missing child. {value} is not in the tree."
+        ));
         vis.reset_statuses();
-        vis.snapshot("Deletion complete");
+        vis.snapshot("Deletion complete. Nothing was removed.");
         return;
     }
 
@@ -419,7 +455,7 @@ fn run_delete(vis: &mut Visualizer, root: &mut Option<Box<TreeNode>>, value: i64
     if let Some(parent_id) = &parent {
         vis.set_edge_status(parent_id, &target_id, NodeStatus::Danger);
     }
-    vis.snapshot(format!("Found node to delete: {target_value}"));
+    vis.snapshot(format!("Found the node to delete: {target_value}."));
 
     enum Case {
         Leaf,
@@ -446,7 +482,7 @@ fn run_delete(vis: &mut Visualizer, root: &mut Option<Box<TreeNode>>, value: i64
 
     match case {
         Case::Leaf => {
-            vis.snapshot(format!("Deleting leaf node {target_value}"));
+            vis.snapshot(format!("{target_value} has no children. Remove it."));
         }
         Case::OneChild(child_id, child_value) => {
             vis.set_status(&child_id, NodeStatus::Sorted);
@@ -454,30 +490,56 @@ fn run_delete(vis: &mut Visualizer, root: &mut Option<Box<TreeNode>>, value: i64
                 vis.set_edge_status(parent_id, &child_id, NodeStatus::Sorted);
             }
             vis.snapshot(format!(
-                "Replacing {target_value} with its child {child_value}"
+                "{target_value} has one child, {child_value}. Move {child_value} up to take its place."
             ));
         }
         Case::TwoChildren(successor_id, successor_value) => {
-            let successor_parent_id = {
-                let target = find_ref(root.as_deref().unwrap(), value).expect("target must exist");
-                let mut parent_node = target;
-                let mut successor = target.right.as_deref().expect("right child must exist");
-                while let Some(left) = successor.left.as_deref() {
-                    parent_node = successor;
-                    successor = left;
-                }
-                parent_node.id.clone()
-            };
+            // Find the full route to the inorder successor so the UI can show
+            // it: first go to the right child, then keep going left.
+            let target =
+                find_ref(root.as_deref().unwrap(), value).expect("target must exist");
+            let right = target.right.as_deref().expect("right child must exist");
+            let mut route: Vec<(String, i64)> = vec![(right.id.clone(), right.value)];
+            let mut node = right;
+            while let Some(left) = node.left.as_deref() {
+                route.push((left.id.clone(), left.value));
+                node = left;
+            }
+
+            let (first_id, first_value) = &route[0];
+            vis.set_status(first_id, NodeStatus::Active);
+            vis.set_edge_status(&target_id, first_id, NodeStatus::Active);
+            vis.snapshot(format!(
+                "{target_value} has two children. To find its inorder successor, first go to its right child, {first_value}."
+            ));
+
+            for i in 1..route.len() {
+                let (prev_id, prev_value) = &route[i - 1];
+                let (id, node_value) = &route[i];
+                vis.set_status(id, NodeStatus::Active);
+                vis.set_edge_status(prev_id, id, NodeStatus::Active);
+                vis.snapshot(format!(
+                    "Keep going left to find the smallest key in this subtree. {node_value} is smaller than {prev_value}, so go left to {node_value}."
+                ));
+            }
+
             vis.set_status(&successor_id, NodeStatus::Sorted);
-            vis.set_edge_status(&successor_parent_id, &successor_id, NodeStatus::Sorted);
-            vis.snapshot(format!("Found inorder successor: {successor_value}"));
+            if route.len() == 1 {
+                vis.snapshot(format!(
+                    "{successor_value} has no left child, so it is the inorder successor of {target_value}."
+                ));
+            } else {
+                vis.snapshot(format!(
+                    "{successor_value} has no left child. So {successor_value} is the inorder successor of {target_value}."
+                ));
+            }
 
             vis.set_status(&target_id, NodeStatus::Sorted);
             if let Some(parent_id) = &parent {
                 vis.set_edge_status(parent_id, &target_id, NodeStatus::Sorted);
             }
             vis.snapshot(format!(
-                "Replacing {target_value} with inorder successor {successor_value}"
+                "Replace {target_value} with {successor_value}, then remove the old {successor_value} node."
             ));
         }
     }
@@ -488,9 +550,9 @@ fn run_delete(vis: &mut Visualizer, root: &mut Option<Box<TreeNode>>, value: i64
     if let Some(tree) = root.as_deref() {
         draw(vis, tree);
     }
-    vis.snapshot(format!("Node {value} deleted from the tree"));
+    vis.snapshot(format!("Deleted {value} from the tree."));
     vis.reset_statuses();
-    vis.snapshot("Deletion complete");
+    vis.snapshot("Deletion complete.");
 }
 
 /// Build the full list of steps for one BST request.
@@ -499,7 +561,7 @@ pub fn generate(values: &[i64], operation: Option<&BstOperation>) -> StepList {
     let mut root = build(values, &mut vis);
 
     match operation {
-        None => vis.snapshot("Tree ready"),
+        None => vis.snapshot("Tree ready. Insert, search, or delete a key."),
         Some(BstOperation::Insert { value }) => run_insert(&mut vis, &mut root, *value),
         Some(BstOperation::Search { value }) => run_search(&mut vis, root.as_deref(), *value),
         Some(BstOperation::Delete { value }) => run_delete(&mut vis, &mut root, *value),

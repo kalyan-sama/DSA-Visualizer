@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use crate::algorithms::{parse_input, Algorithm};
 use crate::error::ApiError;
 use crate::model::{NodeStatus, StepList};
-use crate::visualizer::Visualizer;
+use crate::visualizer::{format_count, format_value, Visualizer};
 
 const MAX_ITEMS: usize = 20;
 /// Horizontal space between two queue items, in pixels.
@@ -87,9 +87,9 @@ pub fn generate(items: &[String], operation: Option<&QueueOperation>) -> StepLis
         .collect();
     place(&mut vis, &ids);
     vis.snapshot(if items.is_empty() {
-        "Queue is empty"
+        "Queue is empty. Enqueue a value to start.".to_string()
     } else {
-        "Queue ready"
+        format!("Queue ready with {} in it.", format_count(items.len()))
     });
 
     match operation {
@@ -99,31 +99,46 @@ pub fn generate(items: &[String], operation: Option<&QueueOperation>) -> StepLis
             ids.push(id.clone());
             place(&mut vis, &ids);
             vis.set_status(&id, NodeStatus::Active);
-            vis.snapshot(format!("Enqueuing {value} at the rear"));
+            vis.snapshot(format!(
+                "Enqueuing {} at the rear of the queue.",
+                format_value(value)
+            ));
             vis.set_status(&id, NodeStatus::Sorted);
-            vis.snapshot(format!("Enqueued {value} at the rear"));
+            vis.snapshot(format!(
+                "Enqueued {} at the rear of the queue.",
+                format_value(value)
+            ));
         }
         Some(QueueOperation::Dequeue) => {
             let front_id = ids.remove(0);
             let value = items.first().expect("queue must not be empty");
             vis.set_status(&front_id, NodeStatus::Danger);
-            vis.snapshot(format!("Dequeuing {value} from the front"));
+            vis.snapshot(format!(
+                "Dequeuing {} from the front of the queue.",
+                format_value(value)
+            ));
             vis.remove_node(&front_id);
             place(&mut vis, &ids);
-            vis.snapshot(format!("Dequeued {value} from the front"));
+            vis.snapshot(format!(
+                "Dequeued {} from the front of the queue.",
+                format_value(value)
+            ));
         }
         Some(QueueOperation::Clear) => {
             if items.is_empty() {
-                vis.snapshot("Queue is already empty");
+                vis.snapshot("The queue is already empty.");
             } else {
                 for id in &ids {
                     vis.set_status(id, NodeStatus::Danger);
                 }
-                vis.snapshot("Clearing the queue");
+                vis.snapshot(format!(
+                    "Clearing all {} from the queue.",
+                    format_count(items.len())
+                ));
                 for id in &ids {
                     vis.remove_node(id);
                 }
-                vis.snapshot("Queue cleared");
+                vis.snapshot("Queue cleared.");
             }
         }
     }
